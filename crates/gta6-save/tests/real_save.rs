@@ -6,11 +6,14 @@
 
 use std::path::PathBuf;
 
+use gta6_save::application::convert::{Request, convert_into_folder};
 use gta6_save::application::inspect::find_saves;
-use gta6_save::application::ports::{SaveSource, SlotStore};
+use gta6_save::application::ports::{ProcessProbe, SafetyStore, SaveSource, SlotStore};
+use gta6_save::application::undo::{find_record, undo};
 use gta6_save::domain::asav::{HEADER_LEN, convert_to_pc};
 use gta6_save::infrastructure::folder::{FolderStore, resolve};
 use gta6_save::infrastructure::key_file::read_key_file;
+use gta6_save::infrastructure::safety::DiskSafety;
 use gta6_save::infrastructure::source::FileSource;
 
 fn env_path(name: &str) -> PathBuf {
@@ -40,4 +43,53 @@ fn matches_the_reference_conversion() {
         }
         println!("{} confere (com chaves: {})", e.name, keys.is_some());
     }
+}
+
+struct NothingOpen;
+
+impl ProcessProbe for NothingOpen {
+    fn running(&self, _: &[&str]) -> Option<String> {
+        None
+    }
+}
+
+/// O caminho inteiro em disco, numa pasta temporária: converter duas vezes e desfazer.
+#[test]
+#[ignore = "precisa de um save e das chaves de verdade (variáveis GTA6_*)"]
+fn converts_and_undoes_on_disk() {
+    let keys = read_key_file(&env_path("GTA6_KEYS")).unwrap();
+    let files = FileSource::default().read(&env_path("GTA6_SAVE")).unwrap();
+    let found = find_saves(&files, Some(&keys)).unwrap();
+    let slots: Vec<String> = found.saves.keys().cloned().collect();
+    let expected = FolderStore::new(resolve(&env_path("GTA6_EXPECTED")).unwrap())
+        .containers()
+        .unwrap();
+
+    let t = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(t.path().join("data/7952987A")).unwrap();
+    let root = resolve(t.path()).unwrap();
+    let store = FolderStore::new(root.clone());
+    let safety = DiskSafety::new(t.path().join("copias"));
+    let convert = |slots: &[String]| {
+        let req = Request {
+            found: &found,
+            slots,
+            keys: &keys,
+            now: chrono::Utc::now(),
+        };
+        convert_into_folder(&req, &root, &store, &safety, &NothingOpen).unwrap();
+        safety.records().remove(0).id
+    };
+
+    convert(&slots[..1]);
+    let second = convert(&slots);
+    for (got, want) in store.containers().unwrap().iter().zip(&expected) {
+        assert!(got.name == want.name && got.files == want.files);
+    }
+    let record = find_record(&safety, &second).unwrap();
+    undo(record, &store, &safety, &NothingOpen).unwrap();
+    let left = store.containers().unwrap();
+    assert!(left.len() == 1 && left[0].name == slots[0]);
+    assert!(left[0].files == expected[0].files);
+    println!("{} saves convertidos e desfeitos", slots.len());
 }
