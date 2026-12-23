@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-gta6-undo"
+description = "Enables the gta6_undo command without any pre-configured scope."
+commands.allow = ["gta6_undo"]
+
+[[permission]]
+identifier = "deny-gta6-undo"
+description = "Denies the gta6_undo command without any pre-configured scope."
+commands.deny = ["gta6_undo"]

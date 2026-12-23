@@ -10,6 +10,12 @@ import type {
   RestoreReport,
   SettingsView,
   AutoStatusView,
+  Gta6Inspection,
+  Gta6Result,
+  Gta6Status,
+  Gta6Target,
+  Gta6TargetView,
+  Gta6UndoPreview,
 } from "./types";
 
 export const api = {
@@ -57,6 +63,22 @@ export const api = {
   restoreMany: (destinationId: string, gameIds: string[]) =>
     invoke<LoteItemView[]>("restore_many", { destinationId, gameIds }),
   copyAllTo: (destinationId: string) => invoke<BackupResultView[]>("copy_all_to", { destinationId }),
+  gta6Status: () => invoke<Gta6Status>("gta6_status"),
+  /** Abre o seletor do Windows; null se o usuário cancelar. */
+  gta6PickSource: (target: Gta6Target, folder: boolean) =>
+    invoke<Gta6Inspection | null>("gta6_pick_source", { target, folder }),
+  /** Confere de novo a origem já escolhida (depois de trocar destino ou chaves). */
+  gta6Inspect: (target: Gta6Target) => invoke<Gta6Inspection | null>("gta6_inspect", { target }),
+  /** true quando as chaves foram guardadas; false se o usuário cancelar. */
+  gta6PickKeys: () => invoke<boolean>("gta6_pick_keys"),
+  gta6ForgetKeys: () => invoke<void>("gta6_forget_keys"),
+  gta6PickTargetFolder: (target: Gta6Target) =>
+    invoke<Gta6TargetView | null>("gta6_pick_target_folder", { target }),
+  /** No Victory abre o "Salvar como"; null se o usuário cancelar. */
+  gta6Convert: (target: Gta6Target, slots: string[]) =>
+    invoke<Gta6Result | null>("gta6_convert", { target, slots }),
+  gta6UndoPreview: (id: string) => invoke<Gta6UndoPreview>("gta6_undo_preview", { id }),
+  gta6Undo: (id: string) => invoke<void>("gta6_undo", { id }),
 };
 
 /** Mensagem de erro amigável a partir do que o comando devolveu. */

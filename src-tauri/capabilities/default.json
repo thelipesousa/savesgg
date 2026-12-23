@@ -46,6 +46,15 @@
     "allow-cancelar-login",
     "allow-enviar-agora",
     "allow-atualizar-da-nuvem-cmd",
+    "allow-gta6-status",
+    "allow-gta6-pick-source",
+    "allow-gta6-inspect",
+    "allow-gta6-pick-keys",
+    "allow-gta6-forget-keys",
+    "allow-gta6-pick-target-folder",
+    "allow-gta6-convert",
+    "allow-gta6-undo-preview",
+    "allow-gta6-undo",
     "updater:default",
     "process:allow-restart"
   ]

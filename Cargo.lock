@@ -1581,6 +1581,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "gta6-save"
+version = "0.3.2"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "zip",
+]
+
+[[package]]
 name = "gtk"
 version = "0.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3710,6 +3723,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "dirs 7.0.0",
+ "gta6-save",
  "keyring",
  "log",
  "notify",

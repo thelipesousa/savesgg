@@ -58,7 +58,9 @@ fn drive_roots() -> Vec<PathBuf> {
         .collect()
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static) -> Res<T> {
+pub(crate) async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Res<T> + Send + 'static,
+) -> Res<T> {
     tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|_| "erro interno".to_string())?
@@ -209,7 +211,7 @@ pub async fn scan(app: tauri::AppHandle) -> Res<Vec<GameView>> {
 }
 
 /// Nomes dos processos abertos agora (para saber se o app da nuvem está rodando).
-fn nomes_de_processos() -> Vec<String> {
+pub(crate) fn nomes_de_processos() -> Vec<String> {
     let Ok(mut sys) = sysinfo::System::new() else {
         return Vec::new();
     };

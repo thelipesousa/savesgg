@@ -2,6 +2,7 @@
   import Logo from "./components/Logo.svelte";
   import Inicio from "./screens/Inicio.svelte";
   import Restaurar from "./screens/Restaurar.svelte";
+  import ConverterSave from "./screens/ConverterSave.svelte";
   import Sobre from "./screens/Sobre.svelte";
   import Configuracoes from "./screens/Configuracoes.svelte";
   import Assistente from "./screens/Assistente.svelte";
@@ -12,7 +13,7 @@
   import { api } from "./lib/api";
   import { aplicarTema } from "./lib/tema";
 
-  type Tela = "inicio" | "restaurar" | "configuracoes" | "sobre";
+  type Tela = "inicio" | "restaurar" | "converter" | "configuracoes" | "sobre";
 
   let assistente = $state(false);
 
@@ -47,6 +48,7 @@
   const menu: { id: Tela; texto: string; icone: string }[] = [
     { id: "inicio", texto: "Início", icone: "🏠" },
     { id: "restaurar", texto: "Restaurar", icone: "↩️" },
+    { id: "converter", texto: "Converter save", icone: "🔄" },
     { id: "configuracoes", texto: "Configurações", icone: "⚙️" },
     { id: "sobre", texto: "Sobre", icone: "ℹ️" },
   ];
@@ -75,6 +77,8 @@
       <Inicio />
     {:else if tela === "restaurar"}
       <Restaurar />
+    {:else if tela === "converter"}
+      <ConverterSave />
     {:else if tela === "configuracoes"}
       <Configuracoes />
     {:else}

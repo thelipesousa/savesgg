@@ -35,7 +35,9 @@ Feito com **Tauri 2 + Rust** (motor) e **Svelte + TypeScript + Tailwind** (inter
 
 ### 1. Achar os saves
 
-O app traz embutido o [manifesto do Ludusavi](https://github.com/mtkennerly/ludusavi-manifest), uma lista com onde cada jogo guarda o save (dados da PCGamingWiki). Ao escanear, ele descobre os jogos instalados (Steam, Epic, GOG, Xbox, emuladores), confere quais caminhos da lista existem neste PC e calcula a prioridade de cada jogo: tamanho, quando foi jogado e se já tem cópia fora do PC. Jogos que a lista não conhece podem ser adicionados à mão.
+O app traz embutido o [manifesto do Ludusavi](https://github.com/mtkennerly/ludusavi-manifest), uma lista com onde cada jogo guarda o save (dados da PCGamingWiki).
+
+O formato dos saves do GTA 6 vem do [gta6-save-to-anything](https://github.com/Noamb15/gta6-save-to-anything), de Noamb15 (MIT, aviso em `crates/gta6-save/LICENSE-THIRD-PARTY`). Ao escanear, ele descobre os jogos instalados (Steam, Epic, GOG, Xbox, emuladores), confere quais caminhos da lista existem neste PC e calcula a prioridade de cada jogo: tamanho, quando foi jogado e se já tem cópia fora do PC. Jogos que a lista não conhece podem ser adicionados à mão.
 
 ### 2. Cada backup é uma versão com dois arquivos
 
@@ -173,6 +175,19 @@ O backup é gravado primeiro numa pasta local (`%LOCALAPPDATA%\SavesGG\nuvem\...
 ```
 
 Para testar em desenvolvimento, defina as variáveis `SAVESGG_GOOGLE_CLIENT_ID` e `SAVESGG_GOOGLE_CLIENT_SECRET` antes de `npm run tauri dev`.
+
+## Converter save do GTA 6 (PS5 para PC)
+
+A tela **Converter save** leva o progresso do GTA 6 do PS5 para o VODKA (grava direto na pasta) ou para o Victory (gera um zip, importado no jogo com F1).
+
+- O save precisa estar **descriptografado**, como o zip que o GarlicTransfer exporta. O SavesGG não fala com o PS5.
+- A conversão usa dois valores do jogo que **não vêm no SavesGG**: você escolhe o arquivo `gta6_save_tool.py` uma vez. Ele é lido como texto, nunca executado, e os valores ficam só neste PC, fora dos logs, dos backups e da nuvem. O botão **Esquecer** apaga.
+- Antes de gravar, o SavesGG exige o programa fechado, guarda uma cópia dos saves que já estavam lá e confere o resultado. **Desfazer** volta só os saves trocados.
+- Formato desconhecido é recusado, sem tentar adivinhar.
+
+O código fica em `crates/gta6-save`, em Clean Architecture: `domain` (formato do save), `application` (conferir, converter e desfazer) e `infrastructure` (zip, pastas e chaves). Os comandos do app estão em `src-tauri/src/gta6.rs`.
+
+O recurso não é oficial nem tem ligação com Rockstar Games, Take-Two, Sony ou Microsoft.
 
 ## Fluxo de branches
 

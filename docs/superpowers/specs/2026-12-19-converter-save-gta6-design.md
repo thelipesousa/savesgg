@@ -1,6 +1,6 @@
 # Converter save do GTA 6 (PS5 → PC): design
 
-Issue: #50. Estado: **aguardando aprovação**.
+Issue: #50. Estado: **aprovado em 2026-12-23**, em desenvolvimento.
 
 ## Intenção
 Quem jogou GTA 6 no PS5 leva o progresso para o PC sem sair do SavesGG. Esta é a etapa 1. PC → PS5, Xbox Series e baixar direto do console vêm depois, cada um com o próprio design.
@@ -39,14 +39,14 @@ Lido em 2026-12-19, sem executar.
 - Aceita zip ou pasta. O zip é lido em memória, nunca extraído, com limite de arquivos e de tamanho total.
 - Usa arquivos com cabeçalho `ASAV`, versão 1 e espaço no formato `SARC` + 4 dígitos; qualquer outro nome é recusado. Isso evita gravar fora da pasta.
 - `memory.dat` é o salvamento automático. Cópias em `sce_bu` só entram se a principal faltar ou estiver danificada.
-- Alguns programas guardam o original em `chives.dat`: ele é usado, e a tela avisa que alterações feitas na cópia aberta ao lado não entram.
+- O GarlicTransfer guarda o original em `chives.dat` (contêiner `SLAYER1`); o `SARC0000` ao lado é só uma cópia aberta (`JSAV`). O original é usado, e a tela avisa que alterações feitas na cópia aberta ao lado não entram.
 - Versão de formato desconhecida: recusa com mensagem clara, sem tentar adivinhar.
 
 ## Destinos
 | Destino | Como recebe |
 |---|---|
 | VODKA | Grava em `data\7952987A\saves\…`, achado em `%APPDATA%\app.skuza.vodka\data` ou escolhido pelo usuário |
-| Victory | Gera um zip para importar no jogo com F1, incluindo o perfil atual do PC, se existir |
+| Victory | Gera um zip para importar no jogo com F1, incluindo o perfil e os outros saves do PC, se existirem (a importação troca a pasta de saves inteira) |
 
 Para o VODKA, nesta ordem:
 1. Recusa se o programa estiver aberto.
@@ -62,6 +62,7 @@ O "Restaurar" atual não serve: ele grava os arquivos antigos, mas não remove a
 
 - Cada conversão guarda em `Pastas::atual().local\gta6\copias` um zip e um registro com destino e espaços alterados.
 - "Desfazer" exige o programa fechado, guarda antes uma cópia do estado atual e troca **só os espaços alterados**. Espaços que não existiam são removidos depois de copiados.
+- O save antigo volta como uma versão nova, acima da atual, pelo mesmo caminho seguro da conversão.
 - Se o save mudou depois da conversão, avisa que o progresso novo sai do jogo, mas continua na cópia.
 - As cópias não são apagadas sozinhas nesta etapa.
 - No Victory, quem grava é o jogo. O SavesGG guarda a cópia antes de gerar o zip, e o "Desfazer" funciona do mesmo jeito.
@@ -70,7 +71,7 @@ O "Restaurar" atual não serve: ele grava os arquivos antigos, mas não remove a
 Crate novo `crates/gta6-save`, com nomes em inglês:
 
 - `domain`: cabeçalho, soma, selo e conversão. Sem arquivos nem rede.
-- `application`: casos de uso `inspect`, `convert` e `undo`, e as portas `SaveSource`, `SaveTarget`, `SafetyStore`, `KeyStore` e `ProcessProbe`.
+- `application`: casos de uso `inspect`, `convert` e `undo`, e as portas `SaveSource`, `SlotStore`, `SafetyStore`, `KeyStore` e `ProcessProbe`.
 - `infrastructure`: zip e pastas, VODKA, Victory, processos e arquivo de chaves.
 
 Fora do crate: comandos novos em `src-tauri/src/gta6.rs` (o `commands.rs` já tem 1282 linhas), tela `src/screens/ConverterSave.svelte` e um item no menu. O crate não depende do `savesgg-core`; quem passa os caminhos é o app.
@@ -88,7 +89,7 @@ Aviso da licença MIT do `gta6-save-to-anything` (Noamb15) junto do crate, com c
 ## Riscos
 - Uma atualização do jogo pode mudar o formato. O app recusa o que não conhece.
 - A Take-Two já derrubou projetos ligados ao GTA 6 no PC, e este repositório também hospeda o instalador. Sem chaves no código o risco diminui, mas não some.
-- O autor da referência relata que saves do PS5 abriram no VODKA e no Victory. Nós ainda não testamos.
+- O autor da referência relata que saves do PS5 abriram no VODKA e no Victory. Em 2026-12-22 o save do usuário, convertido com esse programa, carregou no VODKA. Falta repetir o teste com a conversão do SavesGG.
 
 ## Segurança (itens do checklist que se aplicam)
 Segredos fora do Git, validação de toda entrada no Rust, arquivos restritos por tipo e tamanho, texto do save escapado na tela, mensagens sem valores secretos e dependências verificadas. Login, banco, cookies e API não se aplicam: tudo roda no PC.
