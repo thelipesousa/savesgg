@@ -31,8 +31,8 @@ pub struct SnapshotMeta {
     #[serde(default)]
     pub store_game_id: Option<String>,
     /// Versão de segurança criada antes de uma restauração.
-    #[serde(default)]
-    pub seguranca: bool,
+    #[serde(default, rename = "seguranca")]
+    pub safety: bool,
 }
 
 /// Caminho legível dentro do zip: `<winAppData>/X/a.sav` → `winAppData/X/a.sav`.

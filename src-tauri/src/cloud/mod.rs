@@ -104,7 +104,7 @@ pub fn uploaded_index(staging: &std::path::Path) -> LibraryIndex {
                 pinned: false,
                 content_hash: String::new(),
                 total_bytes: 0,
-                seguranca: false,
+                safety: false,
             }],
         );
     }

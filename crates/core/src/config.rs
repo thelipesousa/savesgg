@@ -103,8 +103,7 @@ impl Config {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let json =
-            serde_json::to_vec_pretty(self).map_err(|e| CoreError::Formato(e.to_string()))?;
+        let json = serde_json::to_vec_pretty(self).map_err(|e| CoreError::Format(e.to_string()))?;
         backup_write_atomic(path, &json)
     }
 

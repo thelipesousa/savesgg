@@ -94,7 +94,7 @@ struct RawEntry {
 /// Lê o YAML do manifesto. Campos desconhecidos são ignorados.
 pub fn parse(yaml: &str) -> Result<Manifest, CoreError> {
     let raw: BTreeMap<String, RawEntry> =
-        serde_yaml::from_str(yaml).map_err(|e| CoreError::Formato(e.to_string()))?;
+        serde_yaml::from_str(yaml).map_err(|e| CoreError::Format(e.to_string()))?;
     let games = raw
         .into_iter()
         .map(|(name, r)| {

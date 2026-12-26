@@ -9,16 +9,20 @@ use crate::paths::norm;
 use crate::sync_folders::{SyncProvider, SyncRoot};
 
 /// Subpasta criada dentro das pastas sincronizadas.
-pub const PASTA_NA_NUVEM: &str = "SavesGG Backups";
+pub const CLOUD_FOLDER: &str = "SavesGG Backups";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "tipo", content = "provedor", rename_all = "snake_case")]
 pub enum DestinationKind {
-    PastaSincronizada(SyncProvider),
-    DiscoRemovivel,
-    PastaLocal,
+    #[serde(rename = "pasta_sincronizada")]
+    SyncedFolder(SyncProvider),
+    #[serde(rename = "disco_removivel")]
+    RemovableDrive,
+    #[serde(rename = "pasta_local")]
+    LocalFolder,
     /// Conta de nuvem conectada pelo app; a `root` é a pasta local de preparação.
-    Nuvem(crate::cloud::CloudProvider),
+    #[serde(rename = "nuvem")]
+    Cloud(crate::cloud::CloudProvider),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -32,7 +36,8 @@ pub struct Destination {
     pub free_bytes: Option<u64>,
     pub has_backup: bool,
     /// Só pastas sincronizadas: o app da nuvem está aberto (sem ele nada sobe).
-    pub cliente_ativo: Option<bool>,
+    #[serde(rename = "cliente_ativo")]
+    pub client_running: Option<bool>,
 }
 
 /// Um disco externo plugado.
@@ -60,26 +65,26 @@ fn provider_label(p: SyncProvider) -> &'static str {
 /// escolhida pelo usuário: a própria raiz, a pasta `SavesGG` (ou a antiga `SaveGuard`)
 /// ou a raiz da nuvem que tem `SavesGG Backups`. Migra o nome antigo antes de olhar.
 pub fn resolve_backup_folder(picked: &Path) -> Option<PathBuf> {
-    let mut candidatos = vec![picked.to_path_buf()];
-    let nome = picked
+    let mut candidates = vec![picked.to_path_buf()];
+    let name = picked
         .file_name()
         .map(|n| n.to_string_lossy().to_lowercase());
-    let e_pasta_do_app = nome.as_deref().is_some_and(|n| {
+    let is_app_folder = name.as_deref().is_some_and(|n| {
         n == crate::backup::library_folder_name().to_lowercase()
-            || n == crate::legado::PASTA_ANTIGA.to_lowercase()
+            || n == crate::legacy::OLD_FOLDER.to_lowercase()
     });
-    if e_pasta_do_app && let Some(pai) = picked.parent() {
-        candidatos.push(pai.to_path_buf());
+    if is_app_folder && let Some(parent) = picked.parent() {
+        candidates.push(parent.to_path_buf());
     }
-    candidatos.push(picked.join(PASTA_NA_NUVEM));
-    candidatos.into_iter().find(|c| {
-        crate::legado::migrar_destino(c);
+    candidates.push(picked.join(CLOUD_FOLDER));
+    candidates.into_iter().find(|c| {
+        crate::legacy::migrate_destination(c);
         has_backup(c)
     })
 }
 
 /// Nome do processo do app oficial de cada nuvem.
-fn processo_do_cliente(p: SyncProvider) -> &'static str {
+fn client_process(p: SyncProvider) -> &'static str {
     match p {
         SyncProvider::OneDrive => "onedrive.exe",
         SyncProvider::GoogleDrive => "googledrivefs.exe",
@@ -88,34 +93,37 @@ fn processo_do_cliente(p: SyncProvider) -> &'static str {
 }
 
 /// O app da nuvem está entre os processos abertos (sem diferenciar maiúsculas)?
-pub fn cliente_ativo(provider: SyncProvider, processos: &[String]) -> bool {
-    let alvo = processo_do_cliente(provider);
-    processos.iter().any(|p| p.eq_ignore_ascii_case(alvo))
+pub fn is_client_running(provider: SyncProvider, processes: &[String]) -> bool {
+    let target = client_process(provider);
+    processes.iter().any(|p| p.eq_ignore_ascii_case(target))
 }
 
-/// Preenche `cliente_ativo` das pastas sincronizadas a partir dos processos abertos.
-pub fn marcar_clientes(dests: &mut [Destination], processos: &[String]) {
+/// Preenche `client_running` das pastas sincronizadas a partir dos processos abertos.
+pub fn mark_running_clients(dests: &mut [Destination], processes: &[String]) {
     for d in dests {
-        if let DestinationKind::PastaSincronizada(p) = d.kind {
-            d.cliente_ativo = Some(cliente_ativo(p, processos));
+        if let DestinationKind::SyncedFolder(p) = d.kind {
+            d.client_running = Some(is_client_running(p, processes));
         }
     }
 }
 
 /// Destinos das contas de nuvem conectadas (`base` = `%LOCALAPPDATA%\SavesGG`).
-pub fn destinos_nuvem(contas: &[crate::cloud::CloudAccount], base: &Path) -> Vec<Destination> {
-    contas
+pub fn cloud_destinations(
+    accounts: &[crate::cloud::CloudAccount],
+    base: &Path,
+) -> Vec<Destination> {
+    accounts
         .iter()
         .map(|c| {
             let id = c.destination_id();
             let root = crate::cloud::staging_folder(base, &id);
             Destination {
                 label: format!("{} ({})", c.provider.name(), c.email),
-                kind: DestinationKind::Nuvem(c.provider),
+                kind: DestinationKind::Cloud(c.provider),
                 available: true,
                 free_bytes: None,
                 has_backup: has_backup(&root),
-                cliente_ativo: None,
+                client_running: None,
                 root,
                 id,
             }
@@ -139,18 +147,18 @@ pub fn build_destinations(
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let label = match folder.split_once(" - ") {
-            Some((_, org)) => format!("{base} ({org})"),
+            Some((_, company)) => format!("{base} ({company})"),
             None => base.to_string(),
         };
-        let root = s.path.join(PASTA_NA_NUVEM);
+        let root = s.path.join(CLOUD_FOLDER);
         out.push(Destination {
             id: format!("sync:{}", norm(&s.path).to_lowercase()),
             label,
-            kind: DestinationKind::PastaSincronizada(s.provider),
+            kind: DestinationKind::SyncedFolder(s.provider),
             available: s.path.is_dir(),
             free_bytes: None,
             has_backup: has_backup(&root),
-            cliente_ativo: None,
+            client_running: None,
             root,
         });
     }
@@ -164,11 +172,11 @@ pub fn build_destinations(
         out.push(Destination {
             id: format!("disco:{:08x}", d.serial),
             label: format!("{name} ({letter})"),
-            kind: DestinationKind::DiscoRemovivel,
+            kind: DestinationKind::RemovableDrive,
             available: d.root.is_dir(),
             free_bytes: d.free_bytes,
             has_backup: has_backup(&d.root),
-            cliente_ativo: None,
+            client_running: None,
             root: d.root.clone(),
         });
     }
@@ -179,11 +187,11 @@ pub fn build_destinations(
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| norm(c)),
-            kind: DestinationKind::PastaLocal,
+            kind: DestinationKind::LocalFolder,
             available: c.is_dir(),
             free_bytes: None,
             has_backup: has_backup(c),
-            cliente_ativo: None,
+            client_running: None,
             root: c.clone(),
         });
     }
@@ -193,7 +201,7 @@ pub fn build_destinations(
 /// Conta como "cópia fora do PC" para a prioridade? Pasta local (mesmo que em outra
 /// partição) não protege contra formatação ou disco queimado.
 pub fn counts_as_off_pc(d: &Destination) -> bool {
-    !matches!(d.kind, DestinationKind::PastaLocal)
+    !matches!(d.kind, DestinationKind::LocalFolder)
 }
 
 /// Destinos do backup automático, separados entre os que estão disponíveis agora e
@@ -238,13 +246,13 @@ pub fn list_destinations(cfg: &crate::config::Config) -> Vec<Destination> {
     let drives = win::external_drives();
     // Backups do 0.1.0 (SaveGuard) passam para o nome novo antes de procurar.
     for s in &sync {
-        crate::legado::migrar_pasta_sincronizada(&s.path);
+        crate::legacy::migrate_synced_folder(&s.path);
     }
     for d in drives.iter().map(|d| &d.root).chain(&cfg.custom_folders) {
-        crate::legado::migrar_destino(d);
+        crate::legacy::migrate_destination(d);
     }
     let mut out = build_destinations(&sync, &drives, &cfg.custom_folders);
-    out.extend(destinos_nuvem(
+    out.extend(cloud_destinations(
         &cfg.cloud_accounts,
         &crate::pastas::Pastas::atual().local,
     ));
@@ -387,15 +395,15 @@ mod win {
 mod tests {
     use super::*;
 
-    fn indice_em(dir: &std::path::Path) {
+    fn write_index(dir: &std::path::Path) {
         std::fs::create_dir_all(dir).unwrap();
         std::fs::write(dir.join("biblioteca.json"), "{}").unwrap();
     }
 
     #[test]
-    fn pasta_com_savesgg_dentro() {
+    fn folder_with_savesgg_inside() {
         let t = tempfile::tempdir().unwrap();
-        indice_em(&t.path().join("SavesGG"));
+        write_index(&t.path().join("SavesGG"));
         assert_eq!(
             resolve_backup_folder(t.path()),
             Some(t.path().to_path_buf())
@@ -403,9 +411,9 @@ mod tests {
     }
 
     #[test]
-    fn pasta_escolheu_a_propria_savesgg() {
+    fn picking_the_savesgg_folder_itself() {
         let t = tempfile::tempdir().unwrap();
-        indice_em(&t.path().join("SavesGG"));
+        write_index(&t.path().join("SavesGG"));
         assert_eq!(
             resolve_backup_folder(&t.path().join("SavesGG")),
             Some(t.path().to_path_buf())
@@ -413,19 +421,19 @@ mod tests {
     }
 
     #[test]
-    fn pasta_escolheu_savesgg_backups() {
+    fn picking_savesgg_backups() {
         let t = tempfile::tempdir().unwrap();
         let b = t.path().join("SavesGG Backups");
-        indice_em(&b.join("SavesGG"));
+        write_index(&b.join("SavesGG"));
         assert_eq!(resolve_backup_folder(&b), Some(b.clone()));
         // escolher a raiz da nuvem também acha a subpasta
         assert_eq!(resolve_backup_folder(t.path()), Some(b));
     }
 
     #[test]
-    fn pasta_antiga_saveguard_migra() {
+    fn old_saveguard_folder_is_migrated() {
         let t = tempfile::tempdir().unwrap();
-        indice_em(&t.path().join("SaveGuard"));
+        write_index(&t.path().join("SaveGuard"));
         assert_eq!(
             resolve_backup_folder(t.path()),
             Some(t.path().to_path_buf())
@@ -434,7 +442,7 @@ mod tests {
     }
 
     #[test]
-    fn pasta_sem_backup() {
+    fn folder_without_backup() {
         let t = tempfile::tempdir().unwrap();
         assert_eq!(resolve_backup_folder(t.path()), None);
     }
@@ -443,20 +451,20 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
-    fn conta_nuvem_vira_destino() {
+    fn cloud_account_becomes_a_destination() {
         use crate::cloud::{CloudAccount, CloudProvider, staging_folder};
         let t = tempfile::tempdir().unwrap();
-        let conta = CloudAccount {
+        let account = CloudAccount {
             provider: CloudProvider::Gdrive,
             id: "abc".into(),
             email: "ana@gmail.com".into(),
             name: "Ana".into(),
         };
-        let d = destinos_nuvem(std::slice::from_ref(&conta), t.path());
+        let d = cloud_destinations(std::slice::from_ref(&account), t.path());
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].id, "nuvem:gdrive:abc");
         assert_eq!(d[0].label, "Google Drive (ana@gmail.com)");
-        assert_eq!(d[0].kind, DestinationKind::Nuvem(CloudProvider::Gdrive));
+        assert_eq!(d[0].kind, DestinationKind::Cloud(CloudProvider::Gdrive));
         assert_eq!(d[0].root, staging_folder(t.path(), "nuvem:gdrive:abc"));
         assert!(d[0].available);
         assert!(!d[0].has_backup);
@@ -464,8 +472,8 @@ mod tests {
     }
 
     #[test]
-    fn json_do_destino_nuvem() {
-        let v = serde_json::to_value(DestinationKind::Nuvem(crate::cloud::CloudProvider::Gdrive))
+    fn cloud_destination_json() {
+        let v = serde_json::to_value(DestinationKind::Cloud(crate::cloud::CloudProvider::Gdrive))
             .unwrap();
         assert_eq!(
             v,
@@ -474,19 +482,19 @@ mod tests {
     }
 
     #[test]
-    fn cliente_ativo_reconhece_processo() {
+    fn running_client_is_recognized() {
         let p = vec!["explorer.exe".to_string(), "onedrive.exe".to_string()];
-        assert!(cliente_ativo(SyncProvider::OneDrive, &p));
-        assert!(!cliente_ativo(SyncProvider::Dropbox, &p));
-        assert!(!cliente_ativo(SyncProvider::OneDrive, &[]));
-        assert!(cliente_ativo(
+        assert!(is_client_running(SyncProvider::OneDrive, &p));
+        assert!(!is_client_running(SyncProvider::Dropbox, &p));
+        assert!(!is_client_running(SyncProvider::OneDrive, &[]));
+        assert!(is_client_running(
             SyncProvider::GoogleDrive,
             &["GoogleDriveFS.exe".to_string()]
         ));
     }
 
     #[test]
-    fn destino_sincronizado_recebe_cliente_ativo() {
+    fn synced_destination_knows_if_client_runs() {
         let t = tempfile::tempdir().unwrap();
         let od = t.path().join("OneDrive");
         fs::create_dir_all(&od).unwrap();
@@ -501,15 +509,15 @@ mod tests {
             free_bytes: None,
         }];
         let mut d = build_destinations(&sync, &drives, &[]);
-        marcar_clientes(&mut d, &[]);
-        assert_eq!(d[0].cliente_ativo, Some(false));
-        assert_eq!(d[1].cliente_ativo, None);
-        marcar_clientes(&mut d, &["OneDrive.exe".to_string()]);
-        assert_eq!(d[0].cliente_ativo, Some(true));
+        mark_running_clients(&mut d, &[]);
+        assert_eq!(d[0].client_running, Some(false));
+        assert_eq!(d[1].client_running, None);
+        mark_running_clients(&mut d, &["OneDrive.exe".to_string()]);
+        assert_eq!(d[0].client_running, Some(true));
     }
 
     #[test]
-    fn pasta_sincronizada_vira_destino() {
+    fn synced_folder_becomes_a_destination() {
         let t = tempfile::tempdir().unwrap();
         let od = t.path().join("OneDrive");
         fs::create_dir_all(&od).unwrap();
@@ -521,7 +529,7 @@ mod tests {
         assert_eq!(d.len(), 1);
         assert_eq!(
             d[0].kind,
-            DestinationKind::PastaSincronizada(SyncProvider::OneDrive)
+            DestinationKind::SyncedFolder(SyncProvider::OneDrive)
         );
         assert_eq!(d[0].root, od.join("SavesGG Backups"));
         assert_eq!(d[0].label, "OneDrive");
@@ -531,18 +539,18 @@ mod tests {
     }
 
     #[test]
-    fn rotulo_de_onedrive_da_organizacao() {
+    fn company_onedrive_label() {
         let t = tempfile::tempdir().unwrap();
-        let org = t.path().join("OneDrive - Faculdade X");
-        let pessoal = t.path().join("OneDrive");
+        let company = t.path().join("OneDrive - Faculdade X");
+        let personal = t.path().join("OneDrive");
         let sync = [
             SyncRoot {
                 provider: SyncProvider::OneDrive,
-                path: org,
+                path: company,
             },
             SyncRoot {
                 provider: SyncProvider::OneDrive,
-                path: pessoal,
+                path: personal,
             },
         ];
         let labels: Vec<_> = build_destinations(&sync, &[], &[])
@@ -553,7 +561,7 @@ mod tests {
     }
 
     #[test]
-    fn disco_removivel_usa_serial_no_id() {
+    fn removable_drive_uses_serial_in_id() {
         let t = tempfile::tempdir().unwrap();
         let drives = [DriveInfo {
             root: t.path().to_path_buf(),
@@ -563,24 +571,24 @@ mod tests {
         }];
         let d = build_destinations(&[], &drives, &[]);
         assert_eq!(d[0].id, "disco:abcd1234");
-        assert_eq!(d[0].kind, DestinationKind::DiscoRemovivel);
+        assert_eq!(d[0].kind, DestinationKind::RemovableDrive);
         assert_eq!(d[0].free_bytes, Some(1_000));
         assert!(d[0].label.contains("PENDRIVE"));
     }
 
     #[test]
-    fn pasta_custom_marca_has_backup() {
+    fn custom_folder_marks_has_backup() {
         let t = tempfile::tempdir().unwrap();
         fs::create_dir_all(t.path().join("SavesGG")).unwrap();
         fs::write(t.path().join("SavesGG/biblioteca.json"), "{}").unwrap();
         let d = build_destinations(&[], &[], &[t.path().to_path_buf()]);
-        assert_eq!(d[0].kind, DestinationKind::PastaLocal);
+        assert_eq!(d[0].kind, DestinationKind::LocalFolder);
         assert!(d[0].has_backup);
         assert!(d[0].available);
     }
 
     #[test]
-    fn so_nuvem_e_disco_externo_contam_como_fora_do_pc() {
+    fn only_cloud_and_external_drives_are_off_pc() {
         let t = tempfile::tempdir().unwrap();
         let sync = [SyncRoot {
             provider: SyncProvider::Dropbox,
@@ -593,12 +601,12 @@ mod tests {
             free_bytes: None,
         }];
         let d = build_destinations(&sync, &drives, &[t.path().to_path_buf()]);
-        let fora: Vec<bool> = d.iter().map(counts_as_off_pc).collect();
-        assert_eq!(fora, [true, true, false]);
+        let off_pc: Vec<bool> = d.iter().map(counts_as_off_pc).collect();
+        assert_eq!(off_pc, [true, true, false]);
     }
 
     #[test]
-    fn alvos_separa_disponiveis() {
+    fn targets_split_by_availability() {
         let t = tempfile::tempdir().unwrap();
         let sync = [SyncRoot {
             provider: SyncProvider::OneDrive,
@@ -628,19 +636,19 @@ mod tests {
     }
 
     #[test]
-    fn sem_destinos_automaticos_vazio() {
+    fn no_automatic_destinations_is_empty() {
         let a = auto_targets(&crate::config::Config::default(), &[]);
         assert!(a.available.is_empty() && a.unavailable.is_empty());
     }
 
     #[test]
-    fn pasta_custom_inexistente_indisponivel() {
+    fn missing_custom_folder_is_unavailable() {
         let d = build_destinations(&[], &[], &[PathBuf::from("Z:/sumiu")]);
         assert!(!d[0].available);
     }
 
     #[test]
-    fn id_de_pasta_ignora_maiusculas() {
+    fn folder_id_ignores_case() {
         let a = build_destinations(&[], &[], &[PathBuf::from(r"D:\Backups")]);
         let b = build_destinations(&[], &[], &[PathBuf::from("d:/backups")]);
         assert_eq!(a[0].id, b[0].id);
@@ -648,11 +656,11 @@ mod tests {
 }
 
 #[cfg(all(test, windows))]
-mod pc_real {
+mod real_pc {
     /// `cargo test -- --ignored destinos_reais --nocapture`
     #[test]
     #[ignore]
-    fn destinos_reais() {
+    fn real_destinations() {
         for d in super::list_destinations(&crate::config::Config::default()) {
             eprintln!(
                 "{} | {} | {:?} | disponível={} | backup={}",

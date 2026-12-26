@@ -45,8 +45,8 @@ pub struct RestoreReport {
     pub safety_snapshot: Option<SnapshotRef>,
 }
 
-fn inseguro(s: &str) -> CoreError {
-    CoreError::CaminhoInseguro(s.to_string())
+fn unsafe_path(s: &str) -> CoreError {
+    CoreError::UnsafePath(s.to_string())
 }
 
 /// Caminho dentro do zip: relativo, sem `..`, sem unidade.
@@ -56,13 +56,13 @@ fn check_zip_path(p: &str) -> Result<(), CoreError> {
         || p.starts_with('\\')
         || p.contains(':')
         || p.split(['/', '\\']).any(|seg| seg == "..");
-    if bad { Err(inseguro(p)) } else { Ok(()) }
+    if bad { Err(unsafe_path(p)) } else { Ok(()) }
 }
 
 /// Template sem `..` (não pode escapar da pasta do marcador).
 fn check_template(t: &str) -> Result<(), CoreError> {
     if t.split(['/', '\\']).any(|seg| seg == "..") {
-        Err(inseguro(t))
+        Err(unsafe_path(t))
     } else {
         Ok(())
     }
@@ -164,25 +164,25 @@ pub fn resolve_overrides(
         };
         let dir = PathBuf::from(folder);
         if !dir.is_absolute() || !dir.is_dir() {
-            return Err(inseguro(folder));
+            return Err(unsafe_path(folder));
         }
         let name = Path::new(&item.zip_path)
             .file_name()
-            .ok_or_else(|| inseguro(&item.zip_path))?;
+            .ok_or_else(|| unsafe_path(&item.zip_path))?;
         out.insert(item.zip_path.clone(), dir.join(name));
     }
-    let mut todos: Vec<String> = plan
+    let mut all_targets: Vec<String> = plan
         .items
         .iter()
         .filter_map(|i| i.target.as_ref())
         .chain(out.values())
         .map(|p| crate::paths::norm(p).to_lowercase())
         .collect();
-    let n = todos.len();
-    todos.sort();
-    todos.dedup();
-    if todos.len() != n {
-        return Err(CoreError::Formato(
+    let n = all_targets.len();
+    all_targets.sort();
+    all_targets.dedup();
+    if all_targets.len() != n {
+        return Err(CoreError::Format(
             "dois arquivos iriam para o mesmo lugar; escolha pastas diferentes".into(),
         ));
     }
@@ -201,7 +201,7 @@ pub fn apply_restore(
     let meta = load_meta(dest_root, &plan.game_id, &plan.stem)?;
     let (zip_file, _) = snapshot_paths(dest_root, &plan.game_id, &plan.stem);
     let mut zip = zip::ZipArchive::new(fs::File::open(&zip_file)?)
-        .map_err(|e| CoreError::Formato(e.to_string()))?;
+        .map_err(|e| CoreError::Format(e.to_string()))?;
 
     // 1. Lê e confere tudo antes de escrever qualquer coisa.
     let mut writes: Vec<(PathBuf, Vec<u8>)> = Vec::new();
@@ -214,14 +214,14 @@ pub fn apply_restore(
             .files
             .iter()
             .find(|f| f.zip_path == item.zip_path)
-            .ok_or_else(|| inseguro(&item.zip_path))?;
+            .ok_or_else(|| unsafe_path(&item.zip_path))?;
         let mut entry = zip
             .by_name(&item.zip_path)
-            .map_err(|e| CoreError::Formato(e.to_string()))?;
+            .map_err(|e| CoreError::Format(e.to_string()))?;
         let mut bytes = Vec::new();
         entry.read_to_end(&mut bytes)?;
         if blake3::hash(&bytes).to_hex().as_str() != expected.blake3 {
-            return Err(CoreError::Formato(format!(
+            return Err(CoreError::Format(format!(
                 "conteúdo de {} não confere com o backup",
                 item.zip_path
             )));
@@ -236,7 +236,7 @@ pub fn apply_restore(
             && let Err(e) = fs::OpenOptions::new().write(true).open(target)
         {
             return Err(if matches!(e.raw_os_error(), Some(32) | Some(33)) {
-                CoreError::ArquivoTravado(target.clone())
+                CoreError::FileLocked(target.clone())
             } else {
                 e.into()
             });
@@ -273,12 +273,12 @@ pub fn apply_restore(
         };
         // `SemMudanca`: o que está no PC já é igual à versão mais recente guardada, então
         // não há o que proteger e nenhuma versão normal é marcada como de segurança.
-        if let BackupOutcome::Criado(r) = backup_game(&game, ctx, dest_root, usize::MAX, now)? {
+        if let BackupOutcome::Created(r) = backup_game(&game, ctx, dest_root, usize::MAX, now)? {
             set_pinned(dest_root, &plan.game_id, &r.stem, true)?;
             set_safety(dest_root, &plan.game_id, &r.stem)?;
             safety_snapshot = Some(SnapshotRef {
                 pinned: true,
-                seguranca: true,
+                safety: true,
                 ..r
             });
         }
@@ -298,7 +298,7 @@ pub fn apply_restore(
             let seg = safety_snapshot
                 .as_ref()
                 .map_or("nenhuma".to_string(), |s| s.stem.clone());
-            return Err(CoreError::Formato(format!(
+            return Err(CoreError::Format(format!(
                 "restauração parcial ({i} de {} arquivos); a versão de segurança é {seg}: {e}",
                 writes.len()
             )));
@@ -313,18 +313,25 @@ pub fn apply_restore(
 /// Resultado da restauração de um jogo dentro de um lote.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "tipo", rename_all = "snake_case")]
-pub enum LoteResultado {
-    /// `seguranca`: versão criada com o que estava no PC antes (se havia algo).
-    Restaurado {
-        arquivos: usize,
-        seguranca: Option<String>,
+pub enum BatchResult {
+    /// `safety`: versão criada com o que estava no PC antes (se havia algo).
+    #[serde(rename = "restaurado")]
+    Restored {
+        #[serde(rename = "arquivos")]
+        files: usize,
+        #[serde(rename = "seguranca")]
+        safety: Option<String>,
     },
     /// Algum arquivo não tem destino neste PC; o usuário escolhe a pasta pelo fluxo de um jogo.
-    PrecisaDePasta {
-        faltando: usize,
+    #[serde(rename = "precisa_de_pasta")]
+    NeedsFolder {
+        #[serde(rename = "faltando")]
+        missing: usize,
     },
-    Erro {
-        mensagem: String,
+    #[serde(rename = "erro")]
+    Error {
+        #[serde(rename = "mensagem")]
+        message: String,
     },
 }
 
@@ -336,27 +343,27 @@ pub fn restore_latest(
     ctx: &PathContext,
     installed: &[InstalledGame],
     now: DateTime<Utc>,
-) -> LoteResultado {
-    let erro = |e: CoreError| LoteResultado::Erro {
-        mensagem: e.to_string(),
+) -> BatchResult {
+    let error = |e: CoreError| BatchResult::Error {
+        message: e.to_string(),
     };
     let idx = match LibraryIndex::load(dest_root) {
         Ok(i) => i,
-        Err(e) => return erro(e),
+        Err(e) => return error(e),
     };
     let Some(refs) = idx.games.get(game_id).filter(|v| !v.is_empty()) else {
-        return LoteResultado::Erro {
-            mensagem: "jogo não encontrado neste backup".into(),
+        return BatchResult::Error {
+            message: "jogo não encontrado neste backup".into(),
         };
     };
     let Some(r) = latest_restorable(refs) else {
-        return LoteResultado::Erro {
-            mensagem: "só há versões de segurança deste jogo".into(),
+        return BatchResult::Error {
+            message: "só há versões de segurança deste jogo".into(),
         };
     };
     let meta = match load_meta(dest_root, game_id, &r.stem) {
         Ok(m) => m,
-        Err(e) => return erro(e),
+        Err(e) => return error(e),
     };
     let plan = match plan_restore(
         dest_root,
@@ -366,19 +373,19 @@ pub fn restore_latest(
         &vars_for(&meta, installed),
     ) {
         Ok(p) => p,
-        Err(e) => return erro(e),
+        Err(e) => return error(e),
     };
     if plan.unresolved > 0 {
-        return LoteResultado::PrecisaDePasta {
-            faltando: plan.unresolved,
+        return BatchResult::NeedsFolder {
+            missing: plan.unresolved,
         };
     }
     match apply_restore(&plan, dest_root, ctx, &BTreeMap::new(), now) {
-        Ok(rep) => LoteResultado::Restaurado {
-            arquivos: rep.restored,
-            seguranca: rep.safety_snapshot.map(|s| s.stem),
+        Ok(rep) => BatchResult::Restored {
+            files: rep.restored,
+            safety: rep.safety_snapshot.map(|s| s.stem),
         },
-        Err(e) => erro(e),
+        Err(e) => error(e),
     }
 }
 
@@ -414,7 +421,7 @@ mod tests {
     }
 
     /// Faz um backup do "Elden Ring" no PC da Ana e devolve (tempdir, destino, stem).
-    fn backup_da_ana() -> (tempfile::TempDir, PathBuf, String) {
+    fn ana_backup() -> (tempfile::TempDir, PathBuf, String) {
         let t = tempfile::tempdir().unwrap();
         let a = ctx(t.path(), "Ana", "111");
         let save = a.app_data.join("EldenRing/111");
@@ -439,24 +446,24 @@ mod tests {
             steam_app_id: None,
             last_modified: None,
         };
-        let BackupOutcome::Criado(r) = backup_game(&game, &a, &dest, 10, now()).unwrap() else {
+        let BackupOutcome::Created(r) = backup_game(&game, &a, &dest, 10, now()).unwrap() else {
             panic!()
         };
         (t, dest, r.stem)
     }
 
-    /// Faz outra versão do save da Ana com `conteudo`, `horas` depois de `now()`.
-    fn outra_versao_da_ana(root: &Path, dest: &Path, conteudo: &[u8], horas: i64) -> String {
+    /// Faz outra versão do save da Ana com `content`, `hours` depois de `now()`.
+    fn another_ana_version(root: &Path, dest: &Path, content: &[u8], hours: i64) -> String {
         let a = ctx(root, "Ana", "111");
         let save = a.app_data.join("EldenRing/111");
-        fs::write(save.join("ER0000.sl2"), conteudo).unwrap();
+        fs::write(save.join("ER0000.sl2"), content).unwrap();
         let game = DetectedGame {
             id: "elden-ring".into(),
             name: "Elden Ring".into(),
             store: Store::Steam,
             save_roots: vec![save.clone()],
             files: vec![save.join("ER0000.sl2")],
-            total_bytes: conteudo.len() as u64,
+            total_bytes: content.len() as u64,
             cloud: CloudFlags::default(),
             source: Source::Manifesto,
             exe_hint: None,
@@ -467,59 +474,56 @@ mod tests {
             steam_app_id: None,
             last_modified: None,
         };
-        match backup_game(&game, &a, dest, 10, now() + Duration::hours(horas)).unwrap() {
-            BackupOutcome::Criado(r) => r.stem,
-            BackupOutcome::SemMudanca => panic!("sem mudança"),
+        match backup_game(&game, &a, dest, 10, now() + Duration::hours(hours)).unwrap() {
+            BackupOutcome::Created(r) => r.stem,
+            BackupOutcome::Unchanged => panic!("sem mudança"),
         }
     }
 
     #[test]
-    fn lote_restaura_a_mais_recente() {
-        let (t, dest, _) = backup_da_ana();
-        outra_versao_da_ana(t.path(), &dest, b"chefe final", 1);
+    fn batch_restores_the_latest() {
+        let (t, dest, _) = ana_backup();
+        another_ana_version(t.path(), &dest, b"chefe final", 1);
         let b = ctx(t.path(), "Bruno", "222");
         let r = restore_latest(&dest, "elden-ring", &b, &[], now() + Duration::hours(2));
         assert_eq!(
             r,
-            LoteResultado::Restaurado {
-                arquivos: 1,
-                seguranca: None
+            BatchResult::Restored {
+                files: 1,
+                safety: None
             }
         );
-        let alvo = b.app_data.join("EldenRing/222/ER0000.sl2");
-        assert_eq!(fs::read(alvo).unwrap(), b"chefe final");
+        let target = b.app_data.join("EldenRing/222/ER0000.sl2");
+        assert_eq!(fs::read(target).unwrap(), b"chefe final");
     }
 
     #[test]
-    fn lote_pula_versao_de_seguranca() {
-        let (t, dest, _) = backup_da_ana();
-        let nova = outra_versao_da_ana(t.path(), &dest, b"estado antigo do pc", 1);
-        set_safety(&dest, "elden-ring", &nova).unwrap();
+    fn batch_skips_safety_versions() {
+        let (t, dest, _) = ana_backup();
+        let newer = another_ana_version(t.path(), &dest, b"estado antigo do pc", 1);
+        set_safety(&dest, "elden-ring", &newer).unwrap();
         let b = ctx(t.path(), "Bruno", "222");
         restore_latest(&dest, "elden-ring", &b, &[], now() + Duration::hours(2));
-        let alvo = b.app_data.join("EldenRing/222/ER0000.sl2");
-        assert_eq!(fs::read(alvo).unwrap(), b"progresso da ana");
+        let target = b.app_data.join("EldenRing/222/ER0000.sl2");
+        assert_eq!(fs::read(target).unwrap(), b"progresso da ana");
     }
 
     #[test]
-    fn lote_so_seguranca_vira_erro() {
-        let (t, dest, stem) = backup_da_ana();
+    fn batch_with_only_safety_versions_is_an_error() {
+        let (t, dest, stem) = ana_backup();
         set_safety(&dest, "elden-ring", &stem).unwrap();
         let b = ctx(t.path(), "Bruno", "222");
         match restore_latest(&dest, "elden-ring", &b, &[], now()) {
-            LoteResultado::Erro { mensagem } => {
-                assert!(
-                    mensagem.contains("só há versões de segurança"),
-                    "{mensagem}"
-                )
+            BatchResult::Error { message } => {
+                assert!(message.contains("só há versões de segurança"), "{message}")
             }
-            outro => panic!("{outro:?}"),
+            other => panic!("{other:?}"),
         }
     }
 
     #[test]
-    fn lote_sem_destino_resolvido_pede_pasta() {
-        let (t, dest, stem) = backup_da_ana();
+    fn batch_asks_for_a_folder_when_unresolved() {
+        let (t, dest, stem) = ana_backup();
         let (_, json) = snapshot_paths(&dest, "elden-ring", &stem);
         let mut meta = load_meta(&dest, "elden-ring", &stem).unwrap();
         meta.files[0].template = "Q:/Jogos/Elden/ER0000.sl2".into();
@@ -527,48 +531,48 @@ mod tests {
         let b = ctx(t.path(), "Bruno", "222");
         assert_eq!(
             restore_latest(&dest, "elden-ring", &b, &[], now()),
-            LoteResultado::PrecisaDePasta { faltando: 1 }
+            BatchResult::NeedsFolder { missing: 1 }
         );
     }
 
     #[cfg(windows)]
     #[test]
-    fn lote_arquivo_travado_vira_erro() {
+    fn batch_locked_file_is_an_error() {
         use std::os::windows::fs::OpenOptionsExt;
-        let (t, dest, _) = backup_da_ana();
+        let (t, dest, _) = ana_backup();
         let b = ctx(t.path(), "Bruno", "222");
-        let alvo = b.app_data.join("EldenRing/222/ER0000.sl2");
-        fs::create_dir_all(alvo.parent().unwrap()).unwrap();
-        fs::write(&alvo, b"progresso do bruno").unwrap();
-        let _jogo = fs::OpenOptions::new()
+        let target = b.app_data.join("EldenRing/222/ER0000.sl2");
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(&target, b"progresso do bruno").unwrap();
+        let _game = fs::OpenOptions::new()
             .read(true)
             .share_mode(1)
-            .open(&alvo)
+            .open(&target)
             .unwrap();
         assert!(matches!(
             restore_latest(&dest, "elden-ring", &b, &[], now() + Duration::hours(1)),
-            LoteResultado::Erro { .. }
+            BatchResult::Error { .. }
         ));
     }
 
     #[test]
-    fn restaurar_no_mesmo_pc_nao_marca_versao_normal_como_seguranca() {
+    fn restoring_on_the_same_pc_keeps_normal_versions() {
         // O save do PC já é igual ao backup (ex.: a Steam Cloud devolveu antes).
-        let (t, dest, stem) = backup_da_ana();
+        let (t, dest, stem) = ana_backup();
         let a = ctx(t.path(), "Ana", "111");
         let r = restore_latest(&dest, "elden-ring", &a, &[], now() + Duration::hours(1));
         assert_eq!(
             r,
-            LoteResultado::Restaurado {
-                arquivos: 1,
-                seguranca: None
+            BatchResult::Restored {
+                files: 1,
+                safety: None
             }
         );
         let idx = LibraryIndex::load(&dest).unwrap();
-        assert!(idx.games["elden-ring"].iter().all(|r| !r.seguranca));
+        assert!(idx.games["elden-ring"].iter().all(|r| !r.safety));
         // De novo: continua restaurando a mesma versão (não vira "só há versões de segurança").
         let r2 = restore_latest(&dest, "elden-ring", &a, &[], now() + Duration::hours(2));
-        assert!(matches!(r2, LoteResultado::Restaurado { .. }), "{r2:?}");
+        assert!(matches!(r2, BatchResult::Restored { .. }), "{r2:?}");
         assert_eq!(
             latest_restorable(&LibraryIndex::load(&dest).unwrap().games["elden-ring"])
                 .unwrap()
@@ -578,18 +582,18 @@ mod tests {
     }
 
     #[test]
-    fn lote_jogo_inexistente_vira_erro() {
-        let (t, dest, _) = backup_da_ana();
+    fn batch_missing_game_is_an_error() {
+        let (t, dest, _) = ana_backup();
         let b = ctx(t.path(), "Bruno", "222");
         assert!(matches!(
             restore_latest(&dest, "nao-existe", &b, &[], now()),
-            LoteResultado::Erro { .. }
+            BatchResult::Error { .. }
         ));
     }
 
     #[test]
-    fn restaura_em_pc_novo() {
-        let (t, dest, stem) = backup_da_ana();
+    fn restores_on_a_new_pc() {
+        let (t, dest, stem) = ana_backup();
         let b = ctx(t.path(), "Bruno", "222");
         let plan = plan_restore(&dest, "elden-ring", &stem, &b, &GameVars::default()).unwrap();
         assert_eq!(plan.unresolved, 0);
@@ -597,13 +601,13 @@ mod tests {
         let rep = apply_restore(&plan, &dest, &b, &BTreeMap::new(), now()).unwrap();
         assert_eq!(rep.restored, 1);
         assert!(rep.safety_snapshot.is_none());
-        let alvo = b.app_data.join("EldenRing/222/ER0000.sl2");
-        assert_eq!(fs::read(alvo).unwrap(), b"progresso da ana");
+        let target = b.app_data.join("EldenRing/222/ER0000.sl2");
+        assert_eq!(fs::read(target).unwrap(), b"progresso da ana");
     }
 
     #[test]
-    fn caminho_absoluto_em_disco_ausente_fica_nao_resolvido() {
-        let (t, dest, stem) = backup_da_ana();
+    fn absolute_path_on_missing_drive_is_unresolved() {
+        let (t, dest, stem) = ana_backup();
         let (_, json) = snapshot_paths(&dest, "elden-ring", &stem);
         let mut meta = load_meta(&dest, "elden-ring", &stem).unwrap();
         meta.files[0].template = "Q:/Jogos/Elden/ER0000.sl2".into();
@@ -615,14 +619,14 @@ mod tests {
     }
 
     #[test]
-    fn absoluto_sem_pasta_pai_fica_nao_resolvido() {
-        let (t, dest, stem) = backup_da_ana();
+    fn absolute_path_without_parent_is_unresolved() {
+        let (t, dest, stem) = ana_backup();
         let (_, json) = snapshot_paths(&dest, "elden-ring", &stem);
         let mut meta = load_meta(&dest, "elden-ring", &stem).unwrap();
-        let fantasma = t
+        let phantom = t
             .path()
             .join("SteamLibrary/steamapps/common/Jogo/ER0000.sl2");
-        meta.files[0].template = fantasma.to_string_lossy().replace('\\', "/");
+        meta.files[0].template = phantom.to_string_lossy().replace('\\', "/");
         fs::write(&json, serde_json::to_vec(&meta).unwrap()).unwrap();
         let b = ctx(t.path(), "Bruno", "222");
         let plan = plan_restore(&dest, "elden-ring", &stem, &b, &GameVars::default()).unwrap();
@@ -633,32 +637,32 @@ mod tests {
     }
 
     #[test]
-    fn base_resolve_so_com_jogo_instalado() {
-        let (t, dest, stem) = backup_da_ana();
+    fn base_resolves_only_when_installed() {
+        let (t, dest, stem) = ana_backup();
         let (_, json) = snapshot_paths(&dest, "elden-ring", &stem);
         let mut meta = load_meta(&dest, "elden-ring", &stem).unwrap();
         meta.files[0].template = "<base>/Saves/ER0000.sl2".into();
         fs::write(&json, serde_json::to_vec(&meta).unwrap()).unwrap();
         let b = ctx(t.path(), "Bruno", "222");
-        let sem = plan_restore(&dest, "elden-ring", &stem, &b, &GameVars::default()).unwrap();
-        assert_eq!(sem.unresolved, 1);
+        let without = plan_restore(&dest, "elden-ring", &stem, &b, &GameVars::default()).unwrap();
+        assert_eq!(without.unresolved, 1);
         let base = t.path().join("Jogos/Elden");
         let vars = GameVars {
             base: Some(base.clone()),
             ..Default::default()
         };
-        let com = plan_restore(&dest, "elden-ring", &stem, &b, &vars).unwrap();
-        assert_eq!(com.unresolved, 0);
+        let with = plan_restore(&dest, "elden-ring", &stem, &b, &vars).unwrap();
+        assert_eq!(with.unresolved, 0);
         assert_eq!(
-            com.items[0].target.as_deref(),
+            with.items[0].target.as_deref(),
             Some(base.join("Saves/ER0000.sl2").as_path())
         );
     }
 
     #[test]
-    fn vars_do_jogo_instalado_no_pc_novo() {
+    fn vars_come_from_the_game_installed_here() {
         use crate::stores::InstalledGame;
-        let (_t, dest, stem) = backup_da_ana();
+        let (_t, dest, stem) = ana_backup();
         let mut meta = load_meta(&dest, "elden-ring", &stem).unwrap();
         meta.store_game_id = Some("1245620".into());
         let inst = vec![
@@ -689,7 +693,7 @@ mod tests {
         assert_eq!(vars_for(&meta, &inst), GameVars::default());
     }
 
-    fn plano_com_dois_nao_resolvidos(t: &Path) -> RestorePlan {
+    fn plan_with_two_unresolved(t: &Path) -> RestorePlan {
         let item = |zip: &str| RestoreItem {
             zip_path: zip.into(),
             template: format!("Q:/{zip}"),
@@ -710,51 +714,51 @@ mod tests {
     }
 
     #[test]
-    fn overrides_validam_pasta_e_duplicados() {
+    fn overrides_check_folder_and_duplicates() {
         let t = tempfile::tempdir().unwrap();
-        let plan = plano_com_dois_nao_resolvidos(t.path());
-        let pasta = t.path().to_string_lossy().into_owned();
+        let plan = plan_with_two_unresolved(t.path());
+        let folder = t.path().to_string_lossy().into_owned();
         // mesma pasta para os dois save.dat → iriam para o mesmo arquivo
         let dup = BTreeMap::from([
-            ("slot1/save.dat".to_string(), pasta.clone()),
-            ("slot2/save.dat".to_string(), pasta.clone()),
+            ("slot1/save.dat".to_string(), folder.clone()),
+            ("slot2/save.dat".to_string(), folder.clone()),
         ]);
         assert!(resolve_overrides(&plan, &dup).is_err());
         // pasta relativa ou vazia
         let rel = BTreeMap::from([("slot1/save.dat".to_string(), String::new())]);
         assert!(resolve_overrides(&plan, &rel).is_err());
         // item que já tem destino não aceita override
-        let ja = BTreeMap::from([("pronto/c.sav".to_string(), pasta.clone())]);
-        assert!(resolve_overrides(&plan, &ja).unwrap().is_empty());
+        let resolved = BTreeMap::from([("pronto/c.sav".to_string(), folder.clone())]);
+        assert!(resolve_overrides(&plan, &resolved).unwrap().is_empty());
         // válido
-        let um = BTreeMap::from([("slot1/save.dat".to_string(), pasta.clone())]);
-        let r = resolve_overrides(&plan, &um).unwrap();
+        let one = BTreeMap::from([("slot1/save.dat".to_string(), folder.clone())]);
+        let r = resolve_overrides(&plan, &one).unwrap();
         assert_eq!(r["slot1/save.dat"], t.path().join("save.dat"));
     }
 
     #[test]
-    fn override_resolve_item_nao_resolvido() {
-        let (t, dest, stem) = backup_da_ana();
+    fn override_resolves_the_item() {
+        let (t, dest, stem) = ana_backup();
         let (_, json) = snapshot_paths(&dest, "elden-ring", &stem);
         let mut meta = load_meta(&dest, "elden-ring", &stem).unwrap();
         meta.files[0].template = "Q:/Jogos/Elden/ER0000.sl2".into();
         fs::write(&json, serde_json::to_vec(&meta).unwrap()).unwrap();
         let b = ctx(t.path(), "Bruno", "222");
         let plan = plan_restore(&dest, "elden-ring", &stem, &b, &GameVars::default()).unwrap();
-        let escolhido = t.path().join("Escolhida/ER0000.sl2");
-        let ov = BTreeMap::from([(plan.items[0].zip_path.clone(), escolhido.clone())]);
+        let chosen = t.path().join("Escolhida/ER0000.sl2");
+        let ov = BTreeMap::from([(plan.items[0].zip_path.clone(), chosen.clone())]);
         let rep = apply_restore(&plan, &dest, &b, &ov, now()).unwrap();
         assert_eq!(rep.restored, 1);
-        assert_eq!(fs::read(escolhido).unwrap(), b"progresso da ana");
+        assert_eq!(fs::read(chosen).unwrap(), b"progresso da ana");
     }
 
     #[test]
-    fn conflito_cria_backup_fixado() {
-        let (t, dest, stem) = backup_da_ana();
+    fn conflict_creates_a_pinned_backup() {
+        let (t, dest, stem) = ana_backup();
         let b = ctx(t.path(), "Bruno", "222");
-        let alvo = b.app_data.join("EldenRing/222/ER0000.sl2");
-        fs::create_dir_all(alvo.parent().unwrap()).unwrap();
-        fs::write(&alvo, b"progresso do bruno").unwrap();
+        let target = b.app_data.join("EldenRing/222/ER0000.sl2");
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(&target, b"progresso do bruno").unwrap();
         let plan = plan_restore(&dest, "elden-ring", &stem, &b, &GameVars::default()).unwrap();
         assert_eq!(plan.conflicts, 1);
         assert!(plan.items[0].existing_modified.is_some());
@@ -773,33 +777,33 @@ mod tests {
             .find(|r| r.stem == safety.stem)
             .unwrap();
         assert!(r.pinned);
-        assert!(r.seguranca, "marcada como versão de segurança");
-        assert!(safety.seguranca);
-        assert_eq!(fs::read(&alvo).unwrap(), b"progresso da ana");
+        assert!(r.safety, "marcada como versão de segurança");
+        assert!(safety.safety);
+        assert_eq!(fs::read(&target).unwrap(), b"progresso da ana");
         let meta = load_meta(&dest, "elden-ring", &safety.stem).unwrap();
         assert_eq!(meta.files.len(), 1);
     }
 
     #[cfg(windows)]
     #[test]
-    fn destino_em_uso_nao_restaura_nada() {
+    fn file_in_use_restores_nothing() {
         use std::os::windows::fs::OpenOptionsExt;
-        let (t, dest, stem) = backup_da_ana();
+        let (t, dest, stem) = ana_backup();
         let b = ctx(t.path(), "Bruno", "222");
-        let alvo = b.app_data.join("EldenRing/222/ER0000.sl2");
-        fs::create_dir_all(alvo.parent().unwrap()).unwrap();
-        fs::write(&alvo, b"progresso do bruno").unwrap();
+        let target = b.app_data.join("EldenRing/222/ER0000.sl2");
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(&target, b"progresso do bruno").unwrap();
         // O jogo aberto deixa ler, mas não escrever (FILE_SHARE_READ = 1).
-        let _jogo = fs::OpenOptions::new()
+        let _game = fs::OpenOptions::new()
             .read(true)
             .share_mode(1)
-            .open(&alvo)
+            .open(&target)
             .unwrap();
         let plan = plan_restore(&dest, "elden-ring", &stem, &b, &GameVars::default()).unwrap();
         let err = apply_restore(&plan, &dest, &b, &BTreeMap::new(), now()).unwrap_err();
-        assert!(matches!(err, CoreError::ArquivoTravado(_)), "{err:?}");
-        drop(_jogo);
-        assert_eq!(fs::read(&alvo).unwrap(), b"progresso do bruno");
+        assert!(matches!(err, CoreError::FileLocked(_)), "{err:?}");
+        drop(_game);
+        assert_eq!(fs::read(&target).unwrap(), b"progresso do bruno");
         let idx = LibraryIndex::load(&dest).unwrap();
         assert_eq!(
             idx.games["elden-ring"].len(),
@@ -809,8 +813,8 @@ mod tests {
     }
 
     #[test]
-    fn zip_slip_rejeitado() {
-        let (t, dest, stem) = backup_da_ana();
+    fn zip_slip_is_rejected() {
+        let (t, dest, stem) = ana_backup();
         let (zip_path, json) = snapshot_paths(&dest, "elden-ring", &stem);
         let mut zw = zip::ZipWriter::new(fs::File::create(&zip_path).unwrap());
         zw.start_file("../../evil.txt", zip::write::SimpleFileOptions::default())
@@ -822,25 +826,25 @@ mod tests {
         fs::write(&json, serde_json::to_vec(&meta).unwrap()).unwrap();
         let b = ctx(t.path(), "Bruno", "222");
         let err = plan_restore(&dest, "elden-ring", &stem, &b, &GameVars::default()).unwrap_err();
-        assert!(matches!(err, CoreError::CaminhoInseguro(_)), "{err:?}");
+        assert!(matches!(err, CoreError::UnsafePath(_)), "{err:?}");
         assert!(!t.path().join("evil.txt").exists());
     }
 
     #[test]
-    fn template_com_ponto_ponto_rejeitado() {
-        let (t, dest, stem) = backup_da_ana();
+    fn template_with_dot_dot_is_rejected() {
+        let (t, dest, stem) = ana_backup();
         let (_, json) = snapshot_paths(&dest, "elden-ring", &stem);
         let mut meta = load_meta(&dest, "elden-ring", &stem).unwrap();
         meta.files[0].template = "<winAppData>/../../../Windows/x.dll".into();
         fs::write(&json, serde_json::to_vec(&meta).unwrap()).unwrap();
         let b = ctx(t.path(), "Bruno", "222");
         let err = plan_restore(&dest, "elden-ring", &stem, &b, &GameVars::default()).unwrap_err();
-        assert!(matches!(err, CoreError::CaminhoInseguro(_)), "{err:?}");
+        assert!(matches!(err, CoreError::UnsafePath(_)), "{err:?}");
     }
 
     #[test]
-    fn conteudo_adulterado_e_erro() {
-        let (t, dest, stem) = backup_da_ana();
+    fn tampered_content_is_an_error() {
+        let (t, dest, stem) = ana_backup();
         let (_, json) = snapshot_paths(&dest, "elden-ring", &stem);
         let mut meta = load_meta(&dest, "elden-ring", &stem).unwrap();
         meta.files[0].blake3 = "0".repeat(64);

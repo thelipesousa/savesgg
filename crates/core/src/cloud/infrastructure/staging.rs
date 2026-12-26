@@ -141,7 +141,7 @@ impl StagingArea for FsStaging {
                 pinned: meta.pinned,
                 content_hash: meta.content_hash,
                 total_bytes: meta.total_bytes,
-                seguranca: meta.seguranca,
+                safety: meta.safety,
             });
             refs.sort_by_key(|r| r.created);
         }

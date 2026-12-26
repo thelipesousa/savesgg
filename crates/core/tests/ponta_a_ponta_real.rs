@@ -44,7 +44,7 @@ fn backup_e_restauracao_com_saves_reais() {
 
     for g in &result.games {
         let out = backup_game(g, &ctx, &dest, 10, Utc::now()).unwrap();
-        let BackupOutcome::Criado(r) = out else {
+        let BackupOutcome::Created(r) = out else {
             panic!("{}: esperava versão nova", g.name)
         };
         let plan = plan_restore(&dest, &g.id, &r.stem, &novo, &GameVars::default()).unwrap();

@@ -89,8 +89,8 @@ fn backup(root: &Path, staging: &Path, content: &str, seg: i64, keep: usize) -> 
     };
     fs::create_dir_all(staging).unwrap();
     match backup_game(&g, &c, staging, keep, now() + Duration::seconds(seg)).unwrap() {
-        BackupOutcome::Criado(r) => r.stem,
-        BackupOutcome::SemMudanca => panic!("sem mudança"),
+        BackupOutcome::Created(r) => r.stem,
+        BackupOutcome::Unchanged => panic!("sem mudança"),
     }
 }
 

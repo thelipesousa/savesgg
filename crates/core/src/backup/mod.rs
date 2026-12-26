@@ -20,7 +20,7 @@ pub use library::{LibraryIndex, SnapshotRef, root as backup_root};
 
 /// Nome da pasta do app dentro de um destino (`SavesGG`).
 pub fn library_folder_name() -> &'static str {
-    library::PASTA
+    library::APP_FOLDER
 }
 pub use snapshot::{FileEntry, SnapshotMeta};
 
@@ -31,30 +31,30 @@ pub(crate) use library::write_atomic;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BackupOutcome {
-    Criado(SnapshotRef),
-    SemMudanca,
+    Created(SnapshotRef),
+    Unchanged,
 }
 
 /// Ponto de falha simulado nos testes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FailPoint {
-    Nenhum,
+    Never,
     #[cfg_attr(not(test), allow(dead_code))]
-    AntesDoRename,
+    BeforeRename,
     /// Simula o jogo gravando o primeiro arquivo entre a leitura e a cópia.
     #[cfg_attr(not(test), allow(dead_code))]
-    ModificarEntrePassadas,
+    ChangeBetweenPasses,
 }
 
 /// Erros de compartilhamento do Windows (arquivo aberto por outro processo).
-fn travado(e: &std::io::Error) -> bool {
+fn is_locked(e: &std::io::Error) -> bool {
     matches!(e.raw_os_error(), Some(32) | Some(33))
 }
 
 fn open_original(path: &Path) -> Result<fs::File, CoreError> {
     fs::File::open(path).map_err(|e| {
-        if travado(&e) {
-            CoreError::ArquivoTravado(path.to_path_buf())
+        if is_locked(&e) {
+            CoreError::FileLocked(path.to_path_buf())
         } else {
             e.into()
         }
@@ -73,8 +73,8 @@ fn stream_file(
     let mut size = 0u64;
     loop {
         let n = f.read(&mut buf).map_err(|e| {
-            if travado(&e) {
-                CoreError::ArquivoTravado(path.to_path_buf())
+            if is_locked(&e) {
+                CoreError::FileLocked(path.to_path_buf())
             } else {
                 CoreError::Io(e)
             }
@@ -125,7 +125,7 @@ fn source_pc() -> String {
 }
 
 fn fmt_err(e: impl std::fmt::Display) -> CoreError {
-    CoreError::Formato(e.to_string())
+    CoreError::Format(e.to_string())
 }
 
 /// Faz backup de um jogo para `dest_root`. Só lê os originais.
@@ -136,7 +136,7 @@ pub fn backup_game(
     keep: usize,
     now: DateTime<Utc>,
 ) -> Result<BackupOutcome, CoreError> {
-    backup_game_inner(game, ctx, dest_root, keep, now, FailPoint::Nenhum)
+    backup_game_inner(game, ctx, dest_root, keep, now, FailPoint::Never)
 }
 
 pub(crate) fn backup_game_inner(
@@ -148,7 +148,7 @@ pub(crate) fn backup_game_inner(
     fail: FailPoint,
 ) -> Result<BackupOutcome, CoreError> {
     if !dest_root.is_dir() {
-        return Err(CoreError::DestinoIndisponivel(dest_root.to_path_buf()));
+        return Err(CoreError::DestinationUnavailable(dest_root.to_path_buf()));
     }
 
     // 1. Primeira passada: lê cada arquivo em blocos só para calcular o hash
@@ -180,7 +180,7 @@ pub(crate) fn backup_game_inner(
         .max_by_key(|r| r.created)
         .is_some_and(|r| r.content_hash == content_hash)
     {
-        return Ok(BackupOutcome::SemMudanca);
+        return Ok(BackupOutcome::Unchanged);
     }
 
     // 2. Nome único para a versão.
@@ -207,7 +207,7 @@ pub(crate) fn backup_game_inner(
         store: game.store,
         store_user_id: ctx.store_user_id.clone().filter(|s| s != "*"),
         store_game_id: game.store_game_id.clone(),
-        seguranca: false,
+        safety: false,
     };
 
     // 3. Grava .tmp e só renomeia quando tudo estiver no disco.
@@ -219,7 +219,7 @@ pub(crate) fn backup_game_inner(
         let mut zw = zip::ZipWriter::new(file);
         let opts = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
-        if fail == FailPoint::ModificarEntrePassadas {
+        if fail == FailPoint::ChangeBetweenPasses {
             fs::OpenOptions::new()
                 .append(true)
                 .open(&game.files[0])?
@@ -232,13 +232,13 @@ pub(crate) fn backup_game_inner(
             zw.start_file(e.zip_path.as_str(), opts).map_err(fmt_err)?;
             let (size, hash) = stream_file(path, |chunk| zw.write_all(chunk))?;
             if size != e.size || hash != e.blake3 {
-                return Err(CoreError::ArquivoMudou((*path).clone()));
+                return Err(CoreError::FileChanged((*path).clone()));
             }
         }
         let file = zw.finish().map_err(fmt_err)?;
         file.sync_all()?;
         drop(file);
-        if fail == FailPoint::AntesDoRename {
+        if fail == FailPoint::BeforeRename {
             return Err(CoreError::Io(std::io::Error::other("falha simulada")));
         }
         fs::rename(&zip_tmp, &zip_final)?;
@@ -261,7 +261,7 @@ pub(crate) fn backup_game_inner(
         pinned: false,
         content_hash,
         total_bytes,
-        seguranca: false,
+        safety: false,
     };
     refs.push(r.clone());
     refs.sort_by_key(|r| r.created);
@@ -269,7 +269,7 @@ pub(crate) fn backup_game_inner(
 
     // 5. Retenção, só depois do índice gravado.
     apply_retention(dest_root, &game.id, keep, &mut index)?;
-    Ok(BackupOutcome::Criado(r))
+    Ok(BackupOutcome::Created(r))
 }
 
 fn apply_retention(
@@ -346,7 +346,7 @@ pub fn set_pinned(
         .games
         .get_mut(game_id)
         .and_then(|v| v.iter_mut().find(|r| r.stem == stem))
-        .ok_or_else(|| CoreError::Formato(format!("versão {game_id}/{stem} não existe")))?;
+        .ok_or_else(|| CoreError::Format(format!("versão {game_id}/{stem} não existe")))?;
     r.pinned = pinned;
     index.save_atomic(dest_root)?;
     let mut meta = load_meta(dest_root, game_id, stem)?;
@@ -362,20 +362,18 @@ pub fn set_safety(dest_root: &Path, game_id: &str, stem: &str) -> Result<(), Cor
         .games
         .get_mut(game_id)
         .and_then(|v| v.iter_mut().find(|r| r.stem == stem))
-        .ok_or_else(|| CoreError::Formato(format!("versão {game_id}/{stem} não existe")))?;
-    r.seguranca = true;
+        .ok_or_else(|| CoreError::Format(format!("versão {game_id}/{stem} não existe")))?;
+    r.safety = true;
     index.save_atomic(dest_root)?;
     let mut meta = load_meta(dest_root, game_id, stem)?;
-    meta.seguranca = true;
+    meta.safety = true;
     let (_, json) = snapshot_paths(dest_root, game_id, stem);
     write_atomic(&json, &serde_json::to_vec_pretty(&meta).map_err(fmt_err)?)
 }
 
 /// A versão mais recente que não é de segurança.
 pub fn latest_restorable(refs: &[SnapshotRef]) -> Option<&SnapshotRef> {
-    refs.iter()
-        .filter(|r| !r.seguranca)
-        .max_by_key(|r| r.created)
+    refs.iter().filter(|r| !r.safety).max_by_key(|r| r.created)
 }
 
 #[cfg(test)]
@@ -457,10 +455,10 @@ mod tests {
     }
 
     #[test]
-    fn cria_versao_e_indice() {
+    fn creates_version_and_index() {
         let f = fixture();
         let out = backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap();
-        let BackupOutcome::Criado(r) = out else {
+        let BackupOutcome::Created(r) = out else {
             panic!("esperava Criado")
         };
         assert_eq!(r.stem, "2026-11-20_21-40-05");
@@ -489,7 +487,7 @@ mod tests {
     }
 
     #[test]
-    fn template_usa_base_e_id64() {
+    fn template_uses_base_and_id64() {
         let f = fixture();
         let mut g = f.game.clone();
         let base = f.dest.parent().unwrap().join("Jogos/MeuJogo");
@@ -502,7 +500,7 @@ mod tests {
         g.base = Some(base.clone());
         g.store_game_id = Some("123".into());
         g.files = vec![base.join("Saves/a.sav"), er.join("ER0000.sl2")];
-        let BackupOutcome::Criado(r) = backup_game(&g, &f.ctx, &f.dest, 10, now()).unwrap() else {
+        let BackupOutcome::Created(r) = backup_game(&g, &f.ctx, &f.dest, 10, now()).unwrap() else {
             panic!()
         };
         let meta = load_meta(&f.dest, "elden-ring", &r.stem).unwrap();
@@ -516,11 +514,11 @@ mod tests {
     }
 
     #[test]
-    fn sem_mudanca_nao_cria() {
+    fn unchanged_save_creates_nothing() {
         let f = fixture();
         backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap();
         let out = backup_game(&f.game, &f.ctx, &f.dest, 10, now() + Duration::seconds(60)).unwrap();
-        assert_eq!(out, BackupOutcome::SemMudanca);
+        assert_eq!(out, BackupOutcome::Unchanged);
         assert_eq!(
             LibraryIndex::load(&f.dest).unwrap().games["elden-ring"].len(),
             1
@@ -528,11 +526,11 @@ mod tests {
     }
 
     #[test]
-    fn mesmo_segundo_nao_sobrescreve() {
+    fn same_second_does_not_overwrite() {
         let f = fixture();
         backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap();
         fs::write(&f.game.files[0], b"mudou").unwrap();
-        let BackupOutcome::Criado(r) = backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap()
+        let BackupOutcome::Created(r) = backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap()
         else {
             panic!()
         };
@@ -543,41 +541,41 @@ mod tests {
         );
     }
 
-    fn r(stem: &str, h: i64, seguranca: bool) -> SnapshotRef {
+    fn r(stem: &str, h: i64, safety: bool) -> SnapshotRef {
         SnapshotRef {
             stem: stem.into(),
             created: now() + Duration::hours(h),
             pinned: false,
             content_hash: String::new(),
             total_bytes: 0,
-            seguranca,
+            safety,
         }
     }
 
     #[test]
-    fn latest_ignora_versao_de_seguranca() {
+    fn latest_ignores_safety_versions() {
         let refs = vec![r("antiga", 0, false), r("nova", 1, true)];
         assert_eq!(latest_restorable(&refs).unwrap().stem, "antiga");
-        let so_seg = vec![r("a", 0, true), r("b", 1, true)];
-        assert!(latest_restorable(&so_seg).is_none());
+        let only_safety = vec![r("a", 0, true), r("b", 1, true)];
+        assert!(latest_restorable(&only_safety).is_none());
     }
 
     #[test]
-    fn set_safety_grava_indice_e_json() {
+    fn set_safety_writes_index_and_json() {
         let f = fixture();
         backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap();
         set_safety(&f.dest, "elden-ring", "2026-11-20_21-40-05").unwrap();
         let idx = LibraryIndex::load(&f.dest).unwrap();
-        assert!(idx.games["elden-ring"][0].seguranca);
+        assert!(idx.games["elden-ring"][0].safety);
         assert!(
             load_meta(&f.dest, "elden-ring", "2026-11-20_21-40-05")
                 .unwrap()
-                .seguranca
+                .safety
         );
     }
 
     #[test]
-    fn json_antigo_sem_seguranca_le_false() {
+    fn old_json_without_safety_reads_false() {
         let f = fixture();
         backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap();
         let (_, json) = snapshot_paths(&f.dest, "elden-ring", "2026-11-20_21-40-05");
@@ -588,12 +586,12 @@ mod tests {
         assert!(
             !load_meta(&f.dest, "elden-ring", "2026-11-20_21-40-05")
                 .unwrap()
-                .seguranca
+                .safety
         );
     }
 
     #[test]
-    fn retencao_mantem_10_e_fixadas() {
+    fn retention_keeps_10_and_pinned() {
         let f = fixture();
         for i in 0..12 {
             fs::write(&f.game.files[0], format!("versao {i}")).unwrap();
@@ -622,7 +620,7 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn arquivo_travado_nao_grava() {
+    fn locked_file_writes_nothing() {
         use std::os::windows::fs::OpenOptionsExt;
         let f = fixture();
         let _lock = fs::OpenOptions::new()
@@ -632,7 +630,7 @@ mod tests {
             .open(&f.game.files[0])
             .unwrap();
         let err = backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap_err();
-        assert!(matches!(err, CoreError::ArquivoTravado(_)), "{err:?}");
+        assert!(matches!(err, CoreError::FileLocked(_)), "{err:?}");
         assert!(
             !f.dest.join("SavesGG/elden-ring").exists()
                 || fs::read_dir(f.dest.join("SavesGG/elden-ring"))
@@ -644,7 +642,7 @@ mod tests {
     }
 
     #[test]
-    fn indice_corrompido_nao_some() {
+    fn failed_backup_keeps_the_index() {
         let f = fixture();
         backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap();
         let before = fs::read_to_string(f.dest.join("SavesGG/biblioteca.json")).unwrap();
@@ -655,7 +653,7 @@ mod tests {
             &f.dest,
             10,
             now() + Duration::seconds(1),
-            FailPoint::AntesDoRename,
+            FailPoint::BeforeRename,
         );
         assert!(err.is_err());
         let after = fs::read_to_string(f.dest.join("SavesGG/biblioteca.json")).unwrap();
@@ -670,7 +668,7 @@ mod tests {
     }
 
     #[test]
-    fn arquivo_que_muda_durante_a_copia_nao_vira_versao() {
+    fn file_changed_while_copying_is_not_a_version() {
         let f = fixture();
         let err = backup_game_inner(
             &f.game,
@@ -678,23 +676,23 @@ mod tests {
             &f.dest,
             10,
             now(),
-            FailPoint::ModificarEntrePassadas,
+            FailPoint::ChangeBetweenPasses,
         )
         .unwrap_err();
-        assert!(matches!(err, CoreError::ArquivoMudou(_)), "{err:?}");
+        assert!(matches!(err, CoreError::FileChanged(_)), "{err:?}");
         let idx = LibraryIndex::load(&f.dest).unwrap();
         assert!(idx.games.get("elden-ring").is_none_or(|v| v.is_empty()));
         let dir = f.dest.join("SavesGG/elden-ring");
-        let sobras = fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0);
-        assert_eq!(sobras, 0, "nada pode sobrar no destino");
+        let leftovers = fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0);
+        assert_eq!(leftovers, 0, "nada pode sobrar no destino");
     }
 
     #[test]
-    fn arquivo_grande_em_streaming() {
+    fn large_file_is_streamed() {
         let f = fixture();
         let big = vec![7u8; 20 * 1024 * 1024];
         fs::write(&f.game.files[0], &big).unwrap();
-        let BackupOutcome::Criado(r) = backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap()
+        let BackupOutcome::Created(r) = backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap()
         else {
             panic!()
         };
@@ -711,14 +709,14 @@ mod tests {
     }
 
     #[test]
-    fn indice_desatualizado_e_reconstruido_pelos_json() {
+    fn outdated_index_is_rebuilt_from_json() {
         let f = fixture();
         backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap();
-        let so_primeira = fs::read_to_string(f.dest.join("SavesGG/biblioteca.json")).unwrap();
+        let only_first = fs::read_to_string(f.dest.join("SavesGG/biblioteca.json")).unwrap();
         fs::write(&f.game.files[0], b"mudou").unwrap();
         backup_game(&f.game, &f.ctx, &f.dest, 10, now() + Duration::seconds(5)).unwrap();
         // Outro PC sincronizado sobrescreve o índice com uma cópia antiga.
-        fs::write(f.dest.join("SavesGG/biblioteca.json"), so_primeira).unwrap();
+        fs::write(f.dest.join("SavesGG/biblioteca.json"), only_first).unwrap();
         let idx = LibraryIndex::load(&f.dest).unwrap();
         assert_eq!(idx.games["elden-ring"].len(), 2);
         assert_eq!(
@@ -728,7 +726,7 @@ mod tests {
     }
 
     #[test]
-    fn indice_sumido_e_reconstruido() {
+    fn missing_index_is_rebuilt() {
         let f = fixture();
         backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap();
         fs::remove_file(f.dest.join("SavesGG/biblioteca.json")).unwrap();
@@ -737,7 +735,7 @@ mod tests {
     }
 
     #[test]
-    fn limpa_tmp_orfao() {
+    fn cleans_orphan_temp_files() {
         let f = fixture();
         backup_game(&f.game, &f.ctx, &f.dest, 10, now()).unwrap();
         fs::write(f.dest.join("SavesGG/elden-ring/x.zip.tmp"), b"pela metade").unwrap();
@@ -752,9 +750,12 @@ mod tests {
     }
 
     #[test]
-    fn destino_inexistente() {
+    fn missing_destination_is_an_error() {
         let f = fixture();
         let err = backup_game(&f.game, &f.ctx, Path::new("Z:/nao-existe"), 10, now()).unwrap_err();
-        assert!(matches!(err, CoreError::DestinoIndisponivel(_)), "{err:?}");
+        assert!(
+            matches!(err, CoreError::DestinationUnavailable(_)),
+            "{err:?}"
+        );
     }
 }

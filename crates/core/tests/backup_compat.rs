@@ -12,7 +12,7 @@ use savesgg_core::destinations::{Destination, DestinationKind, DriveInfo, build_
 use savesgg_core::manifest::{CloudFlags, Store};
 use savesgg_core::paths::PathContext;
 use savesgg_core::pending::pending_root;
-use savesgg_core::restore::{LoteResultado, restore_latest};
+use savesgg_core::restore::{BatchResult, restore_latest};
 use savesgg_core::scan::{DetectedGame, Source};
 use savesgg_core::sync_folders::{SyncProvider, SyncRoot};
 use serde_json::{Value, json};
@@ -123,7 +123,7 @@ fn new_backup_is_written_in_the_same_format() {
         last_modified: None,
     };
     let outcome = backup_game(&game, &pc, &dest, 10, now()).unwrap();
-    assert!(matches!(outcome, BackupOutcome::Criado(_)));
+    assert!(matches!(outcome, BackupOutcome::Created(_)));
     set_safety(&dest, "hades", STEM).unwrap();
 
     let dir = dest.join("SavesGG/hades");
@@ -198,7 +198,7 @@ fn destination_ids_and_json_do_not_change() {
         ]
     );
     assert_eq!(
-        serde_json::to_value(DestinationKind::Nuvem(CloudProvider::Gdrive)).unwrap(),
+        serde_json::to_value(DestinationKind::Cloud(CloudProvider::Gdrive)).unwrap(),
         json!({ "tipo": "nuvem", "provedor": "gdrive" })
     );
     let keys: Vec<String> = serde_json::to_value(&all[0])
@@ -227,21 +227,21 @@ fn destination_ids_and_json_do_not_change() {
 
 #[test]
 fn batch_results_keep_the_json_the_screens_read() {
-    let json_of = |r: LoteResultado| serde_json::to_value(r).unwrap();
+    let json_of = |r: BatchResult| serde_json::to_value(r).unwrap();
     assert_eq!(
-        json_of(LoteResultado::Restaurado {
-            arquivos: 2,
-            seguranca: Some("s".into())
+        json_of(BatchResult::Restored {
+            files: 2,
+            safety: Some("s".into())
         }),
         json!({ "tipo": "restaurado", "arquivos": 2, "seguranca": "s" })
     );
     assert_eq!(
-        json_of(LoteResultado::PrecisaDePasta { faltando: 1 }),
+        json_of(BatchResult::NeedsFolder { missing: 1 }),
         json!({ "tipo": "precisa_de_pasta", "faltando": 1 })
     );
     assert_eq!(
-        json_of(LoteResultado::Erro {
-            mensagem: "x".into()
+        json_of(BatchResult::Error {
+            message: "x".into()
         }),
         json!({ "tipo": "erro", "mensagem": "x" })
     );

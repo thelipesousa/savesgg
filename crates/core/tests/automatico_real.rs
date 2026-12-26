@@ -112,7 +112,7 @@ fn ciclo_automatico_com_processo_real() {
         "{eventos:?}"
     );
     let (quando, out) = backup.expect("o backup automático não aconteceu");
-    assert!(matches!(out, BackupOutcome::Criado(_)));
+    assert!(matches!(out, BackupOutcome::Created(_)));
     assert!(quando >= 10, "saiu cedo demais: {quando}s");
     let idx = LibraryIndex::load(&dest).unwrap();
     assert_eq!(idx.games["jogo-falso"].len(), 1);

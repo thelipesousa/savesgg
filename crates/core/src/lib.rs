@@ -6,7 +6,7 @@ pub mod config;
 pub mod destinations;
 pub mod emulators;
 mod heuristics;
-pub mod legado;
+pub mod legacy;
 pub mod manifest;
 pub mod pastas;
 pub mod paths;
@@ -26,15 +26,15 @@ pub enum CoreError {
     #[error("erro de arquivo: {0}")]
     Io(#[from] std::io::Error),
     #[error("formato inválido: {0}")]
-    Formato(String),
+    Format(String),
     #[error("arquivo em uso por outro programa (o jogo está aberto?): {0}")]
-    ArquivoTravado(std::path::PathBuf),
+    FileLocked(std::path::PathBuf),
     #[error("o jogo está gravando este arquivo agora; tente de novo com o jogo fechado: {0}")]
-    ArquivoMudou(std::path::PathBuf),
+    FileChanged(std::path::PathBuf),
     #[error("destino indisponível: {0}")]
-    DestinoIndisponivel(std::path::PathBuf),
+    DestinationUnavailable(std::path::PathBuf),
     #[error("caminho inseguro no backup: {0}")]
-    CaminhoInseguro(String),
+    UnsafePath(String),
 }
 
 /// Versão do motor.

@@ -54,14 +54,14 @@ pub struct AppState {
 
 /// Traz a configuração e a fila do 0.1.0 (SaveGuard) para as pastas do SavesGG.
 fn migrar_do_nome_antigo(config_path: &std::path::Path) {
-    use savesgg_core::legado::{PASTA_DO_APP_ANTIGA, migrar_configuracao, migrar_fila};
+    use savesgg_core::legacy::{OLD_APP_FOLDER, migrate_config, migrate_queue};
     if let Some(nova) = config_path.parent()
         && let Some(raiz) = nova.parent()
     {
-        migrar_configuracao(&raiz.join(PASTA_DO_APP_ANTIGA), nova);
+        migrate_config(&raiz.join(OLD_APP_FOLDER), nova);
     }
     if let Some(local) = dirs::data_local_dir() {
-        migrar_fila(&local.join(PASTA_DO_APP_ANTIGA), &local.join("SavesGG"));
+        migrate_queue(&local.join(OLD_APP_FOLDER), &local.join("SavesGG"));
     }
 }
 

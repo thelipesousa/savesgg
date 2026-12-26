@@ -51,7 +51,7 @@ pub fn protection_label(p: &Protection) -> String {
         }
         .to_string(),
         Protection::NuvemNaoConfirmada => "Nuvem não confirmada".to_string(),
-        Protection::PastaSincronizada(p) => format!("Pasta do {}", provider_name(*p)),
+        Protection::SyncedFolder(p) => format!("Pasta do {}", provider_name(*p)),
         Protection::BackupDoApp(_) => "Backup do SavesGG".to_string(),
     }
 }
@@ -156,7 +156,7 @@ mod tests {
             "Nuvem não confirmada"
         );
         assert_eq!(
-            protection_label(&Protection::PastaSincronizada(SyncProvider::OneDrive)),
+            protection_label(&Protection::SyncedFolder(SyncProvider::OneDrive)),
             "Pasta do OneDrive"
         );
         assert_eq!(

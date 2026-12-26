@@ -12,8 +12,8 @@ use super::snapshot::SnapshotMeta;
 use crate::CoreError;
 use crate::protection::BackupHistory;
 
-pub const PASTA: &str = "SavesGG";
-pub const INDICE: &str = "biblioteca.json";
+pub const APP_FOLDER: &str = "SavesGG";
+pub const INDEX_FILE: &str = "biblioteca.json";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SnapshotRef {
@@ -25,8 +25,8 @@ pub struct SnapshotRef {
     #[serde(default)]
     pub total_bytes: u64,
     /// Cópia do que estava no PC antes de uma restauração (nunca é "a mais recente").
-    #[serde(default)]
-    pub seguranca: bool,
+    #[serde(default, rename = "seguranca")]
+    pub safety: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,7 +46,7 @@ impl Default for LibraryIndex {
 
 /// `<destino>\SavesGG`.
 pub fn root(dest_root: &Path) -> PathBuf {
-    dest_root.join(PASTA)
+    dest_root.join(APP_FOLDER)
 }
 
 /// Grava em `<arquivo>.tmp`, força para o disco e renomeia por cima do final.
@@ -69,7 +69,7 @@ impl LibraryIndex {
     /// Lê o índice do destino e completa com as versões cujos `.json` existem mas não
     /// estão nele (índice sumido, corrompido ou sobrescrito por outro PC na nuvem).
     pub fn load(dest_root: &Path) -> Result<Self, CoreError> {
-        let path = root(dest_root).join(INDICE);
+        let path = root(dest_root).join(INDEX_FILE);
         let mut idx: LibraryIndex = match fs::read_to_string(&path) {
             Ok(t) => serde_json::from_str(&t).unwrap_or_default(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
@@ -120,7 +120,7 @@ impl LibraryIndex {
                     pinned: meta.pinned,
                     content_hash: meta.content_hash,
                     total_bytes: meta.total_bytes,
-                    seguranca: meta.seguranca,
+                    safety: meta.safety,
                 });
                 refs.sort_by_key(|r| r.created);
             }
@@ -130,9 +130,8 @@ impl LibraryIndex {
     pub fn save_atomic(&self, dest_root: &Path) -> Result<(), CoreError> {
         let dir = root(dest_root);
         fs::create_dir_all(&dir)?;
-        let json =
-            serde_json::to_vec_pretty(self).map_err(|e| CoreError::Formato(e.to_string()))?;
-        write_atomic(&dir.join(INDICE), &json)
+        let json = serde_json::to_vec_pretty(self).map_err(|e| CoreError::Format(e.to_string()))?;
+        write_atomic(&dir.join(INDEX_FILE), &json)
     }
 }
 

@@ -74,7 +74,7 @@ pub(crate) fn flush_listed(
         return Ok(0);
     }
     if !dest_root.is_dir() {
-        return Err(CoreError::DestinoIndisponivel(dest_root.to_path_buf()));
+        return Err(CoreError::DestinationUnavailable(dest_root.to_path_buf()));
     }
     let mut sent = 0;
     for (game, zip, json) in list {
@@ -115,13 +115,13 @@ mod tests {
     use chrono::{TimeZone, Utc};
     use std::fs;
 
-    struct Fx {
+    struct Fixture {
         t: tempfile::TempDir,
         ctx: PathContext,
         game: DetectedGame,
     }
 
-    fn fx() -> Fx {
+    fn fx() -> Fixture {
         let t = tempfile::tempdir().unwrap();
         let home = t.path().join("Users/Ana");
         let ctx = PathContext {
@@ -155,7 +155,7 @@ mod tests {
             steam_app_id: None,
             last_modified: None,
         };
-        Fx { t, ctx, game }
+        Fixture { t, ctx, game }
     }
 
     fn now() -> chrono::DateTime<Utc> {
@@ -163,11 +163,11 @@ mod tests {
     }
 
     #[test]
-    fn pendente_vai_para_o_destino_quando_volta() {
+    fn pending_goes_to_the_destination_when_it_returns() {
         let f = fx();
         let p = pending_root(&f.t.path().join("pendentes"), "disco:abcd1234");
         fs::create_dir_all(&p).unwrap();
-        let BackupOutcome::Criado(r) = backup_game(&f.game, &f.ctx, &p, 10, now()).unwrap() else {
+        let BackupOutcome::Created(r) = backup_game(&f.game, &f.ctx, &p, 10, now()).unwrap() else {
             panic!()
         };
         assert_eq!(pending_count(&p), 1);
@@ -181,7 +181,7 @@ mod tests {
     }
 
     #[test]
-    fn nao_duplica_o_que_o_destino_ja_tem() {
+    fn does_not_duplicate_what_is_already_there() {
         let f = fx();
         let p = pending_root(&f.t.path().join("pendentes"), "pasta:x");
         let dest = f.t.path().join("Destino");
@@ -199,14 +199,14 @@ mod tests {
     }
 
     #[test]
-    fn envio_nao_apaga_versao_que_chegou_depois() {
+    fn flush_keeps_versions_added_later() {
         let f = fx();
         let p = pending_root(&f.t.path().join("pendentes"), "disco:9");
         let dest = f.t.path().join("Pendrive");
         fs::create_dir_all(&p).unwrap();
         fs::create_dir_all(&dest).unwrap();
         backup_game(&f.game, &f.ctx, &p, 10, now()).unwrap();
-        let lista = versions(&p); // o envio já listou o que vai mandar...
+        let list = versions(&p); // o envio já listou o que vai mandar...
         fs::write(&f.game.files[0], b"jogou mais").unwrap();
         // ...e uma versão nova entra na fila enquanto isso
         backup_game(
@@ -217,7 +217,7 @@ mod tests {
             now() + chrono::Duration::seconds(60),
         )
         .unwrap();
-        assert_eq!(flush_listed(&p, &dest, &lista).unwrap(), 1);
+        assert_eq!(flush_listed(&p, &dest, &list).unwrap(), 1);
         assert_eq!(
             pending_count(&p),
             1,
@@ -229,18 +229,21 @@ mod tests {
     }
 
     #[test]
-    fn destino_indisponivel_mantem_pendente() {
+    fn unavailable_destination_keeps_pending() {
         let f = fx();
         let p = pending_root(&f.t.path().join("pendentes"), "disco:1");
         fs::create_dir_all(&p).unwrap();
         backup_game(&f.game, &f.ctx, &p, 10, now()).unwrap();
         let err = flush_pending(&p, Path::new("Z:/nada")).unwrap_err();
-        assert!(matches!(err, CoreError::DestinoIndisponivel(_)), "{err:?}");
+        assert!(
+            matches!(err, CoreError::DestinationUnavailable(_)),
+            "{err:?}"
+        );
         assert_eq!(pending_count(&p), 1);
     }
 
     #[test]
-    fn ids_diferentes_pastas_diferentes() {
+    fn different_ids_use_different_folders() {
         let b = Path::new("C:/pendentes");
         let a = pending_root(b, "disco:1");
         let c = pending_root(b, "disco:2");
@@ -250,7 +253,7 @@ mod tests {
     }
 
     #[test]
-    fn sem_pendentes_zero() {
+    fn empty_queue_counts_zero() {
         let t = tempfile::tempdir().unwrap();
         assert_eq!(pending_count(&t.path().join("nada")), 0);
     }
