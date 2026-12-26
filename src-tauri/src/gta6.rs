@@ -71,13 +71,13 @@ struct Files(PathBuf);
 
 impl Files {
     fn keys(&self) -> FileKeyStore {
-        FileKeyStore::new(self.0.join("chaves.json"))
+        FileKeyStore::new(self.0.join("keys.json"))
     }
     fn safety(&self) -> DiskSafety {
-        DiskSafety::new(self.0.join("copias"))
+        DiskSafety::new(self.0.join("backups"))
     }
     fn chosen(&self) -> PathBuf {
-        self.0.join("pastas.json")
+        self.0.join("folders.json")
     }
 
     /// A pasta escolhida pelo usuário ou, sem ela, a padrão do programa.

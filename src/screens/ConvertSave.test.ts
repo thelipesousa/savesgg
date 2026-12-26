@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
 
-import ConverterSave from "./ConverterSave.svelte";
+import ConvertSave from "./ConvertSave.svelte";
 import type {
   Gta6Inspection,
   Gta6SaveView,
@@ -49,8 +49,8 @@ beforeEach(() => {
   };
 });
 
-describe("ConverterSave", () => {
-  test("converte saves no VODKA sem substituir", async () => {
+describe("ConvertSave", () => {
+  test("converts saves to VODKA without replacing any", async () => {
     const inspection: Gta6Inspection = {
       source_name: "ps5_gta6.zip",
       saves: [
@@ -65,7 +65,7 @@ describe("ConverterSave", () => {
       Promise.resolve({ converted: ["SARC0000", "SARC0001"], zip_name: null });
     setupInvoke();
 
-    render(ConverterSave);
+    render(ConvertSave);
     await screen.findByText("Chaves guardadas neste PC");
 
     await fireEvent.click(screen.getByRole("button", { name: "Escolher zip" }));
@@ -88,7 +88,7 @@ describe("ConverterSave", () => {
     );
   });
 
-  test("pede confirmação antes de substituir save no VODKA", async () => {
+  test("asks before replacing a save in VODKA", async () => {
     const inspection: Gta6Inspection = {
       source_name: "ps5_gta6.zip",
       saves: [makeSave("SARC0000", { title: "Capítulo 2", replaces: true })],
@@ -99,7 +99,7 @@ describe("ConverterSave", () => {
     extras.gta6_convert = () => Promise.resolve({ converted: ["SARC0000"], zip_name: null });
     setupInvoke();
 
-    render(ConverterSave);
+    render(ConvertSave);
     await screen.findByText("Chaves guardadas neste PC");
     await fireEvent.click(screen.getByRole("button", { name: "Escolher zip" }));
     expect(await screen.findByText("Substitui um save do PC")).toBeTruthy();
@@ -132,7 +132,7 @@ describe("ConverterSave", () => {
     );
   });
 
-  test("save danificado não marca e fica desabilitado", async () => {
+  test("damaged save is unchecked and disabled", async () => {
     const inspection: Gta6Inspection = {
       source_name: "ps5_gta6.zip",
       saves: [
@@ -145,7 +145,7 @@ describe("ConverterSave", () => {
     extras.gta6_convert = () => Promise.resolve({ converted: ["SARC0000"], zip_name: null });
     setupInvoke();
 
-    render(ConverterSave);
+    render(ConvertSave);
     await screen.findByText("Chaves guardadas neste PC");
     await fireEvent.click(screen.getByRole("button", { name: "Escolher zip" }));
 
@@ -165,7 +165,7 @@ describe("ConverterSave", () => {
     );
   });
 
-  test("sem chaves bloqueia a conversão até escolher o arquivo de chaves", async () => {
+  test("blocks the conversion until the key file is picked", async () => {
     statusMock.keys_ready = false;
     const inspection: Gta6Inspection = {
       source_name: "ps5_gta6.zip",
@@ -180,7 +180,7 @@ describe("ConverterSave", () => {
     extras.gta6_inspect = () => Promise.resolve(inspection);
     setupInvoke();
 
-    render(ConverterSave);
+    render(ConvertSave);
     expect(await screen.findByText(/gta6_save_tool\.py/)).toBeTruthy();
 
     await fireEvent.click(screen.getByRole("button", { name: "Escolher zip" }));
@@ -195,12 +195,12 @@ describe("ConverterSave", () => {
     await waitFor(() => expect(convertBtn.disabled).toBe(false));
   });
 
-  test("cancelar os seletores não mostra erro", async () => {
+  test("cancelling the pickers shows no error", async () => {
     extras.gta6_pick_source = () => Promise.resolve(null);
     extras.gta6_pick_target_folder = () => Promise.resolve(null);
     setupInvoke();
 
-    render(ConverterSave);
+    render(ConvertSave);
     await screen.findByText("Chaves guardadas neste PC");
 
     await fireEvent.click(screen.getByRole("button", { name: "Escolher zip" }));
@@ -210,7 +210,7 @@ describe("ConverterSave", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  test("Victory converte sem pasta configurada e mostra o nome do zip", async () => {
+  test("Victory converts without a folder and shows the zip name", async () => {
     const inspection: Gta6Inspection = {
       source_name: "ps5_gta6.zip",
       saves: [makeSave("SARC0000", { title: "Final" })],
@@ -221,7 +221,7 @@ describe("ConverterSave", () => {
       Promise.resolve({ converted: ["SARC0000"], zip_name: "gta6_victory.zip" });
     setupInvoke();
 
-    render(ConverterSave);
+    render(ConvertSave);
     await screen.findByText("Chaves guardadas neste PC");
 
     await fireEvent.click(screen.getByRole("radio", { name: /Victory/ }));
@@ -242,7 +242,7 @@ describe("ConverterSave", () => {
     );
   });
 
-  test("desfazer mostra aviso de progresso novo e executa ao confirmar", async () => {
+  test("undo warns about new progress and runs when confirmed", async () => {
     statusMock.conversions = [
       {
         id: "conv-1",
@@ -262,7 +262,7 @@ describe("ConverterSave", () => {
     };
     setupInvoke();
 
-    render(ConverterSave);
+    render(ConvertSave);
     expect(await screen.findByText("Conversões feitas")).toBeTruthy();
 
     await fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
@@ -278,18 +278,18 @@ describe("ConverterSave", () => {
     await waitFor(() => expect(screen.queryByText("Conversões feitas")).toBeNull());
   });
 
-  test("erro de comando aparece no alerta", async () => {
+  test("command error is shown as an alert", async () => {
     extras.gta6_pick_source = () => Promise.reject("Zip ainda criptografado");
     setupInvoke();
 
-    render(ConverterSave);
+    render(ConvertSave);
     await screen.findByText("Chaves guardadas neste PC");
 
     await fireEvent.click(screen.getByRole("button", { name: "Escolher zip" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Zip ainda criptografado");
   });
 
-  test("não converte com a lista de outro destino quando a conferência falha", async () => {
+  test("does not convert with the list of another target when the check fails", async () => {
     const inspection: Gta6Inspection = {
       source_name: "ps5_gta6.zip",
       saves: [makeSave("SARC0000", { title: "Final" })],
@@ -299,7 +299,7 @@ describe("ConverterSave", () => {
     extras.gta6_inspect = () => Promise.reject("Formato desconhecido");
     setupInvoke();
 
-    render(ConverterSave);
+    render(ConvertSave);
     await screen.findByText("Chaves guardadas neste PC");
     await fireEvent.click(screen.getByRole("button", { name: "Escolher zip" }));
     await screen.findByText("Final");
@@ -310,7 +310,7 @@ describe("ConverterSave", () => {
     expect(btn.disabled).toBe(true);
   });
 
-  test("ignora resposta atrasada ao trocar de destino rápido", async () => {
+  test("ignores a late answer after switching the target quickly", async () => {
     const initial: Gta6Inspection = {
       source_name: "ps5_gta6.zip",
       saves: [makeSave("SARC0000", { title: "Inicial", replaces: false })],
@@ -333,7 +333,7 @@ describe("ConverterSave", () => {
     };
     setupInvoke();
 
-    render(ConverterSave);
+    render(ConvertSave);
     await screen.findByText("Chaves guardadas neste PC");
     await fireEvent.click(screen.getByRole("button", { name: "Escolher zip" }));
     await screen.findByText("Inicial");

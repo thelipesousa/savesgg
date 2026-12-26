@@ -89,15 +89,15 @@ mod tests {
     #[test]
     fn records_come_back_newest_first_and_bad_files_are_ignored() {
         let t = tempfile::tempdir().unwrap();
-        let s = DiskSafety::new(t.path().join("copias"));
+        let s = DiskSafety::new(t.path().join("backups"));
         assert!(s.records().is_empty());
         s.backup("a", &[]).unwrap();
         s.write_record(&record("a", 1)).unwrap();
         s.write_record(&record("b", 2)).unwrap();
-        fs::write(t.path().join("copias/c.json"), b"{").unwrap();
+        fs::write(t.path().join("backups/c.json"), b"{").unwrap();
         fs::copy(
-            t.path().join("copias/a.json"),
-            t.path().join("copias/d.json"),
+            t.path().join("backups/a.json"),
+            t.path().join("backups/d.json"),
         )
         .unwrap();
         let ids: Vec<String> = s.records().into_iter().map(|r| r.id).collect();

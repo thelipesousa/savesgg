@@ -88,7 +88,7 @@ fn previous_files(backup: &[RawFile], name: &str) -> Option<VersionFiles> {
 /// Uma tentativa nova nunca escreve por cima da cópia da anterior: se aquela parou no
 /// meio, é nela que está o progresso feito depois da conversão.
 fn undo_backup_id(safety: &dyn SafetyStore, id: &str) -> String {
-    let base = format!("{id}-antes-de-desfazer");
+    let base = format!("{id}-before-undo");
     let mut name = base.clone();
     let mut n = 1;
     while safety.has_backup(&name) {
@@ -217,7 +217,7 @@ mod tests {
         undo(r.clone(), &s.store, &s.safety, &FakeProbe(false)).unwrap();
         let kept = s
             .safety
-            .read_backup(&format!("{}-antes-de-desfazer", r.id))
+            .read_backup(&format!("{}-before-undo", r.id))
             .unwrap();
         assert!(kept.iter().any(|f| f.data == played));
     }
@@ -249,7 +249,7 @@ mod tests {
             .install("SARC0001", &version_files("SARC0001", &played))
             .unwrap();
         // A primeira tentativa guardou a cópia, tirou o SARC0001 e parou.
-        let first = format!("{}-antes-de-desfazer", r.id);
+        let first = format!("{}-before-undo", r.id);
         s.safety
             .backup(&first, &s.store.all_files().unwrap())
             .unwrap();

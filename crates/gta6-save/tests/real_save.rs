@@ -69,7 +69,7 @@ fn converts_and_undoes_on_disk() {
     std::fs::create_dir_all(t.path().join("data/7952987A")).unwrap();
     let root = resolve(t.path()).unwrap();
     let store = FolderStore::new(root.clone());
-    let safety = DiskSafety::new(t.path().join("copias"));
+    let safety = DiskSafety::new(t.path().join("backups"));
     let convert = |slots: &[String]| {
         let req = Request {
             found: &found,

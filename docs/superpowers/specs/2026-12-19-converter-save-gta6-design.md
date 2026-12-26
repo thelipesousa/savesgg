@@ -33,7 +33,7 @@ Lido em 2026-12-19, sem executar.
 - O repositório e o instalador **não** trazem nenhum valor, nem endereço para baixá-lo.
 - O usuário escolhe o arquivo `gta6_save_tool.py`. O SavesGG lê como **texto** só as duas linhas de que precisa, com limite de 1 MB, e nunca executa o arquivo.
 - Para saber se os valores servem, confere o selo do próprio save. Se nenhum save conferir: "Estas chaves não servem para este save, ou o save está danificado".
-- Os dois valores ficam em `Pastas::atual().local\gta6\chaves.json` para não pedir de novo. Não vão para log, backup nem nuvem. A tela permite esquecê-los.
+- Os dois valores ficam em `Pastas::atual().local\gta6\keys.json` para não pedir de novo. Não vão para log, backup nem nuvem. A tela permite esquecê-los.
 
 ## Leitura do save
 - Aceita zip ou pasta. O zip é lido em memória, nunca extraído, com limite de arquivos e de tamanho total.
@@ -60,7 +60,7 @@ Saves no mesmo espaço são substituídos, e a tela marca quais são antes de co
 ## Desfazer
 O "Restaurar" atual não serve: ele grava os arquivos antigos, mas não remove a `v<N>` mais nova, que é a que o jogo abre.
 
-- Cada conversão guarda em `Pastas::atual().local\gta6\copias` um zip e um registro com destino e espaços alterados.
+- Cada conversão guarda em `Pastas::atual().local\gta6\backups` um zip e um registro com destino e espaços alterados.
 - "Desfazer" exige o programa fechado, guarda antes uma cópia do estado atual e troca **só os espaços alterados**. Espaços que não existiam são removidos depois de copiados.
 - O save antigo volta como uma versão nova, acima da atual, pelo mesmo caminho seguro da conversão.
 - Se o save mudou depois da conversão, avisa que o progresso novo sai do jogo, mas continua na cópia.
@@ -74,7 +74,7 @@ Crate novo `crates/gta6-save`, com nomes em inglês:
 - `application`: casos de uso `inspect`, `convert` e `undo`, e as portas `SaveSource`, `SlotStore`, `SafetyStore`, `KeyStore` e `ProcessProbe`.
 - `infrastructure`: zip e pastas, VODKA, Victory, processos e arquivo de chaves.
 
-Fora do crate: comandos novos em `src-tauri/src/gta6.rs` (o `commands.rs` já tem 1282 linhas), tela `src/screens/ConverterSave.svelte` e um item no menu. O crate não depende do `savesgg-core`; quem passa os caminhos é o app.
+Fora do crate: comandos novos em `src-tauri/src/gta6.rs` (o `commands.rs` já tem 1282 linhas), tela `src/screens/ConvertSave.svelte` e um item no menu. O crate não depende do `savesgg-core`; quem passa os caminhos é o app.
 
 Caminhos escolhidos pelo usuário vêm do seletor do Windows, e o Rust valida tudo de novo.
 

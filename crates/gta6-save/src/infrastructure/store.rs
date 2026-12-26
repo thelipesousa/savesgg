@@ -105,12 +105,12 @@ mod tests {
     #[test]
     fn keys_are_kept_and_can_be_forgotten() {
         let t = tempfile::tempdir().unwrap();
-        let s = FileKeyStore::new(t.path().join("gta6/chaves.json"));
+        let s = FileKeyStore::new(t.path().join("gta6/keys.json"));
         assert!(s.load().is_none());
         s.clear().unwrap();
         s.save(&fake_keys()).unwrap();
         assert!(s.load() == Some(fake_keys()));
-        fs::write(t.path().join("gta6/chaves.json.tmp"), b"resto").unwrap();
+        fs::write(t.path().join("gta6/keys.json.tmp"), b"resto").unwrap();
         s.clear().unwrap();
         assert!(s.load().is_none());
         assert_eq!(
@@ -123,7 +123,7 @@ mod tests {
     #[test]
     fn chosen_folder_is_remembered_per_target() {
         let t = tempfile::tempdir().unwrap();
-        let p = t.path().join("pastas.json");
+        let p = t.path().join("folders.json");
         let mut c = ChosenFolders::load(&p);
         c.set(Target::Vodka, "D:/V".into());
         c.save(&p).unwrap();
