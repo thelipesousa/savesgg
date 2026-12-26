@@ -146,30 +146,51 @@ pub fn seal_matches(keys: &SealKeys, raw: &[u8]) -> bool {
     seal(keys, covered) == *tail
 }
 
-/// Um save de história do PS5 que sabemos converter?
-pub fn check_ps5_story(raw: &[u8]) -> Result<Header, SaveError> {
+fn check_story(raw: &[u8], version: u32) -> Result<Header, SaveError> {
     let h = parse_header(raw)?;
-    if h.version != PS5_VERSION || h.flags != STORY_FLAGS || !is_story_slot(&h.slot) {
+    if h.version != version || h.flags != STORY_FLAGS || !is_story_slot(&h.slot) {
         return Err(SaveError::UnknownFormat);
     }
     Ok(h)
 }
 
-/// PS5 → PC. O resultado é conferido antes de sair daqui.
+/// Um save de história do PS5 que sabemos converter?
+pub fn check_ps5_story(raw: &[u8]) -> Result<Header, SaveError> {
+    check_story(raw, PS5_VERSION)
+}
+
+/// Um save de história do PC que sabemos converter?
+pub fn check_pc_story(raw: &[u8]) -> Result<Header, SaveError> {
+    check_story(raw, PC_VERSION)
+}
+
+/// Dados do espaço, que o PS5 repete no `param.sfo` (de onde sai a porcentagem do menu).
+pub fn list_param(raw: &[u8]) -> Option<[u8; 4]> {
+    raw.get(0x154..0x158)?.try_into().ok()
+}
+
 pub fn convert_to_pc(keys: &SealKeys, raw: &[u8]) -> Result<Vec<u8>, SaveError> {
-    let h = check_ps5_story(raw)?;
+    convert(keys, raw, PS5_VERSION, PC_VERSION)
+}
+
+pub fn convert_to_ps5(keys: &SealKeys, raw: &[u8]) -> Result<Vec<u8>, SaveError> {
+    convert(keys, raw, PC_VERSION, PS5_VERSION)
+}
+
+/// Só muda versão, soma e selo. O resultado é conferido antes de sair daqui.
+fn convert(keys: &SealKeys, raw: &[u8], from: u32, to: u32) -> Result<Vec<u8>, SaveError> {
+    let h = check_story(raw, from)?;
     if !seal_matches(keys, raw) {
         return Err(SaveError::WrongKeys);
     }
-    let mut out = raw[..h.stored - SEAL_LEN].to_vec();
-    put_u32(&mut out, 0x04, PC_VERSION);
+    let end = h.stored - SEAL_LEN;
+    let mut out = raw[..end].to_vec();
+    put_u32(&mut out, 0x04, to);
     let sum = header_checksum(&out);
     put_u32(&mut out, CHECKSUM_AT, sum);
     let tag = seal(keys, &out);
     out.extend_from_slice(&tag);
-    if !seal_matches(keys, &out)
-        || out[HEADER_LEN..h.stored - SEAL_LEN] != raw[HEADER_LEN..h.stored - SEAL_LEN]
-    {
+    if !seal_matches(keys, &out) || out[HEADER_LEN..end] != raw[HEADER_LEN..end] {
         return Err(SaveError::VerifyFailed);
     }
     Ok(out)
@@ -271,6 +292,15 @@ mod tests {
                 .iter()
                 .all(|&i| (4..8).contains(&i) || (CHECKSUM_AT..CHECKSUM_AT + 4).contains(&i))
         );
+    }
+
+    #[test]
+    fn going_back_to_the_ps5_restores_the_original() {
+        let k = fake_keys();
+        let raw = fake_save(&k, 1, "SARC0000", "t", 5);
+        let pc = convert_to_pc(&k, &raw).unwrap();
+        assert_eq!(convert_to_ps5(&k, &pc).unwrap(), raw);
+        assert!(convert_to_ps5(&k, &raw).is_err());
     }
 
     #[test]

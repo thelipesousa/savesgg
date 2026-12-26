@@ -4,6 +4,7 @@ pub mod asav;
 pub mod container;
 pub mod error;
 pub mod keys;
+pub mod param_sfo;
 pub mod slayer;
 
 pub use error::SaveError;

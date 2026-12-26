@@ -14,6 +14,12 @@ use crate::domain::{SaveError, SealKeys, slayer};
 pub struct Ps5Save {
     pub header: Header,
     pub data: Vec<u8>,
+    /// O que vem depois do save no arquivo (só o `memory.dat` tem).
+    pub tail: Vec<u8>,
+    /// Pasta do save dentro da origem.
+    pub folder: String,
+    /// Cópia de segurança do PS5 (`sce_bu`).
+    pub backup_copy: bool,
     pub autosave: bool,
     /// Com chaves: o selo não conferiu em nenhuma cópia.
     pub damaged: bool,
@@ -86,15 +92,22 @@ pub fn find_saves(files: &[RawFile], keys: Option<&SealKeys>) -> Res<Found> {
             || path.rsplit('/').next().unwrap_or_default().to_string(),
             |(name, _)| name.to_lowercase(),
         );
+        let backup_copy = path.contains("sce_bu");
         let damaged = keys.is_some_and(|k| !seal_matches(k, raw));
         candidates
             .entry(header.slot.clone())
             .or_default()
             .push(Candidate {
-                main: !path.contains("sce_bu"),
+                main: !backup_copy,
                 original,
                 save: Ps5Save {
                     data: raw[..header.stored].to_vec(),
+                    tail: raw[header.stored..].to_vec(),
+                    folder: f
+                        .name
+                        .rsplit_once('/')
+                        .map_or(String::new(), |(dir, _)| dir.into()),
+                    backup_copy,
                     autosave: label == "memory.dat",
                     header,
                     damaged,

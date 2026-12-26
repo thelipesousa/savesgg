@@ -34,6 +34,16 @@ pub enum SaveError {
     VerifyFailed,
     #[error("Conversão não encontrada ou já desfeita.")]
     NothingToUndo,
+    #[error("Nenhum save do GTA 6 foi encontrado no PC. Salve no jogo e tente de novo.")]
+    NoPcSaves,
+    #[error(
+        "O PS5 ainda não tem um save no espaço {0}. Crie um save nele no console e exporte de novo."
+    )]
+    NotOnPs5(String),
+    #[error("O save do PS5 usado como modelo está incompleto ou tem um formato desconhecido.")]
+    BadTemplate,
+    #[error("Este salvamento automático não cabe no espaço reservado pelo PS5.")]
+    AutosaveTooBig,
     #[error("Escolha pelo menos um save.")]
     NothingSelected,
     #[error("Não deu para ler ou gravar os arquivos: {0}")]

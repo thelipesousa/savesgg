@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 
 use gta6_save::application::convert::{Request, convert_into_folder};
+use gta6_save::application::export_ps5::{ExportStatus, build, compare};
 use gta6_save::application::inspect::find_saves;
 use gta6_save::application::ports::{ProcessProbe, SafetyStore, SaveSource, SlotStore};
 use gta6_save::application::undo::{find_record, undo};
@@ -92,4 +93,35 @@ fn converts_and_undoes_on_disk() {
     assert!(left.len() == 1 && left[0].name == slots[0]);
     assert!(left[0].files == expected[0].files);
     println!("{} saves convertidos e desfeitos", slots.len());
+}
+
+/// PC → PS5 com o save de verdade como modelo: volta idêntico ao original do console.
+#[test]
+#[ignore = "precisa de um save e das chaves de verdade (variáveis GTA6_*)"]
+fn returns_to_the_ps5_unchanged() {
+    let keys = read_key_file(&env_path("GTA6_KEYS")).unwrap();
+    let template = FileSource::default().read(&env_path("GTA6_SAVE")).unwrap();
+    let found = find_saves(&template, Some(&keys)).unwrap();
+    let pc = FolderStore::new(resolve(&env_path("GTA6_EXPECTED")).unwrap())
+        .containers()
+        .unwrap();
+    let rows = compare(&pc, &found, &keys);
+    assert!(rows.iter().all(|r| r.status == ExportStatus::Ready));
+    let slots: Vec<String> = rows.iter().map(|r| r.slot.clone()).collect();
+    for p in build(&pc, &template, &slots, &keys).unwrap() {
+        let original = &found.saves[&p.slot];
+        let full = [original.data.as_slice(), &original.tail].concat();
+        for f in &p.files {
+            let before = template.iter().find(|t| t.name == f.name).unwrap();
+            // O save é comparado com o original; o resto sai como entrou, até o
+            // param.sfo, porque o save é o mesmo.
+            let same = if before.data.starts_with(b"JSAV") {
+                f.data == full
+            } else {
+                f.data == before.data
+            };
+            assert!(same, "{}", f.name);
+        }
+        println!("{}: {} arquivos conferem", p.slot, p.files.len());
+    }
 }
