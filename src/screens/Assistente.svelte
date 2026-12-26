@@ -1,6 +1,6 @@
 <script lang="ts">
-  import ContasNuvem from "../components/ContasNuvem.svelte";
-  import AvisoNuvem from "../components/AvisoNuvem.svelte";
+  import CloudAccounts from "../components/CloudAccounts.svelte";
+  import CloudWarning from "../components/CloudWarning.svelte";
   import { api, errorMessage } from "../lib/api";
   import { formatBytes } from "../lib/format";
   import { TEMAS, aplicarTema } from "../lib/tema";
@@ -175,7 +175,7 @@
                     {#if d.kind.tipo === "pasta_sincronizada"}Pasta sincronizada · recomendado{:else if d.kind.tipo === "disco_removivel"}Disco externo{:else}Pasta neste PC{/if}
                     {#if d.free_bytes !== null}· {formatBytes(d.free_bytes)} livres{/if}
                   </span>
-                  <AvisoNuvem destino={d} />
+                  <CloudWarning destination={d} />
                 </span>
                 <input type="checkbox" checked={marcados.includes(d.id)} disabled={!d.available}
                   onchange={() => alternar(d.id)} aria-label={d.label} />
@@ -190,7 +190,7 @@
           </li>
         </ul>
         <div class="nuvem-login">
-          <ContasNuvem destinos={[]} status={[]} onmudou={contaMudou} />
+          <CloudAccounts destinations={[]} status={[]} onchanged={contaMudou} />
         </div>
         {#if marcados.length === 0}
           <p class="aviso" role="status">

@@ -66,7 +66,7 @@
       const destino = destinos.find((d) => d.id === id);
       if (destino?.kind.tipo === "nuvem") {
         try {
-          await api.atualizarDaNuvem(id);
+          await api.pullFromCloud(id);
         } catch (e) {
           erro = `Não deu para atualizar da nuvem: ${errorMessage(e)}`;
         }

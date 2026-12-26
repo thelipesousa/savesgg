@@ -2,12 +2,12 @@
   import type { Destination } from "../lib/types";
 
   // Aviso quando o app oficial da nuvem está fechado: os backups chegam à pasta, mas não sobem.
-  let { destino }: { destino: Destination } = $props();
+  let { destination }: { destination: Destination } = $props();
 </script>
 
-{#if destino.cliente_ativo === false}
+{#if destination.cliente_ativo === false}
   <span class="aviso-nuvem">
-    O {destino.label} não está aberto: os backups ficam na pasta, mas só sobem quando ele abrir.
+    O {destination.label} não está aberto: os backups ficam na pasta, mas só sobem quando ele abrir.
   </span>
 {/if}
 

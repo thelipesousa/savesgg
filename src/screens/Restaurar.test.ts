@@ -202,8 +202,8 @@ describe("Restaurar", () => {
     render(Restaurar);
     await fireEvent.click(await screen.findByRole("button", { name: /Google Drive/ }));
     await waitFor(() => expect(ordem).toContain("list_snapshots"));
-    expect(ordem.indexOf("atualizar_da_nuvem_cmd")).toBeGreaterThan(-1);
-    expect(ordem.indexOf("atualizar_da_nuvem_cmd")).toBeLessThan(ordem.indexOf("list_snapshots"));
+    expect(ordem.indexOf("pull_from_cloud")).toBeGreaterThan(-1);
+    expect(ordem.indexOf("pull_from_cloud")).toBeLessThan(ordem.indexOf("list_snapshots"));
   });
 
   test("conta de nuvem aparece mesmo sem backup neste PC", async () => {

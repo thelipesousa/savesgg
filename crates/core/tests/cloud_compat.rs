@@ -3,9 +3,8 @@
 
 use std::path::Path;
 
+use savesgg_core::cloud::{CloudAccount, CloudProvider, FsStaging, StagingArea, staging_folder};
 use savesgg_core::config::Config;
-use savesgg_core::nuvem::sync::{carregar_estado, salvar_estado};
-use savesgg_core::nuvem::{ContaNuvem, ProvedorNuvem, pasta_preparacao};
 use serde_json::{Value, json};
 
 fn read(path: &Path) -> Value {
@@ -22,23 +21,23 @@ fn connected_account_survives_loading_and_saving_the_config() {
     std::fs::write(&path, json!({ "contas_nuvem": saved }).to_string()).unwrap();
 
     let config = Config::load_or_default(&path);
-    assert_eq!(config.contas_nuvem.len(), 1);
+    assert_eq!(config.cloud_accounts.len(), 1);
     config.save(&path).unwrap();
     assert_eq!(read(&path)["contas_nuvem"], saved);
 }
 
 #[test]
 fn destination_id_and_staging_folder_do_not_change() {
-    let account = ContaNuvem {
-        provedor: ProvedorNuvem::Gdrive,
+    let account = CloudAccount {
+        provider: CloudProvider::Gdrive,
         id: "123".into(),
         email: String::new(),
-        nome: String::new(),
+        name: String::new(),
     };
     // O id também é a chave do login no Gerenciador de Credenciais.
-    assert_eq!(account.destino_id(), "nuvem:gdrive:123");
+    assert_eq!(account.destination_id(), "nuvem:gdrive:123");
     assert_eq!(
-        pasta_preparacao(Path::new("base"), "nuvem:gdrive:123"),
+        staging_folder(Path::new("base"), "nuvem:gdrive:123"),
         Path::new("base").join("nuvem").join("f3119e34bf9dcdee")
     );
 }
@@ -52,9 +51,9 @@ fn sync_state_file_keeps_its_name_and_fields() {
     }});
     std::fs::write(&path, saved.to_string()).unwrap();
 
-    let state = carregar_estado(t.path());
-    assert_eq!(state.arquivos.len(), 1);
+    let state = FsStaging::new(t.path()).load_state();
+    assert_eq!(state.files.len(), 1);
     std::fs::remove_file(&path).unwrap();
-    salvar_estado(t.path(), &state).unwrap();
+    FsStaging::new(t.path()).save_state(&state).unwrap();
     assert_eq!(read(&path), saved);
 }

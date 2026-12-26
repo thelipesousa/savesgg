@@ -104,6 +104,20 @@ Testes: `cargo test --workspace` (motor e comandos) e `npm run test -- --run` (i
 Testes com os dados reais do seu PC (não alteram os saves): veja os comandos `--ignored` nos arquivos
 `crates/core/src/scan.rs` e `crates/core/tests/ponta_a_ponta_real.rs`.
 
+## Estrutura do código
+
+O projeto está migrando aos poucos para Clean Architecture, com nomes em inglês no código e textos em português (issue #53). As dependências só apontam para dentro: `domain` (regras puras) ← `application` (casos de uso e portas) ← `infrastructure` (disco, internet) ← app e telas.
+
+| Parte | Onde | Em camadas |
+|---|---|---|
+| Conversor do GTA 6 | `crates/gta6-save` | sim |
+| Contas de nuvem | `crates/core/src/cloud` e `src-tauri/src/cloud` | sim |
+| Backup, restauração e busca de jogos | `crates/core/src` | ainda não |
+| Comandos e bandeja | `src-tauri/src` | ainda não |
+| Telas | `src` | nomes ainda misturados |
+
+O que já está gravado no PC das pessoas não muda de nome (pastas `dados` e `nuvem`, `estado.json`, `biblioteca.json`, campos da configuração). Os testes em `crates/core/tests/cloud_compat.rs` travam esses formatos na parte da nuvem.
+
 ## Backup automático
 
 - **Quando copia:** 10 s depois de você fechar o jogo (mesmo se ele travar) ou, para jogos sem executável conhecido, 2 min depois de a pasta do save parar de mudar. Com o jogo aberto, nada é copiado: a cópia espera o fechamento para não pesar e não pegar arquivo pela metade.

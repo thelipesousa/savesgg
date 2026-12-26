@@ -1,10 +1,9 @@
 mod auto;
+mod cloud;
 mod commands;
 mod drives;
 mod gta6;
 mod manifest_source;
-mod nuvem;
-mod oauth;
 mod state;
 mod tray;
 mod views;
@@ -89,7 +88,7 @@ pub fn run() {
                 tray::show_main(app.handle());
             }
             auto::spawn(app.handle().clone());
-            nuvem::iniciar(app.handle().clone());
+            cloud::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -124,12 +123,12 @@ pub fn run() {
             commands::remove_manual_game,
             commands::ignored_games,
             commands::open_logs_folder,
-            commands::login_nuvem_disponivel,
-            commands::entrar_nuvem,
-            commands::sair_nuvem,
-            commands::cancelar_login,
-            commands::enviar_agora,
-            commands::atualizar_da_nuvem_cmd,
+            cloud::commands::cloud_login_available,
+            cloud::commands::cloud_sign_in,
+            cloud::commands::cloud_sign_out,
+            cloud::commands::cancel_cloud_login,
+            cloud::commands::upload_now,
+            cloud::commands::pull_from_cloud,
             gta6::gta6_status,
             gta6::gta6_pick_source,
             gta6::gta6_inspect,

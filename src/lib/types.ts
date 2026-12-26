@@ -103,15 +103,15 @@ export interface AutoStatusView {
   at_risk: number;
   copying: boolean;
   last_error: string | null;
-  nuvem?: StatusNuvem[];
+  cloud?: CloudStatus[];
 }
 
-export interface StatusNuvem {
+export interface CloudStatus {
   destination_id: string;
-  pendentes: number;
-  enviando: boolean;
-  erro: string | null;
-  precisa_entrar: boolean;
+  pending: number;
+  uploading: boolean;
+  error: string | null;
+  needs_login: boolean;
 }
 
 export type LoteResultado =
