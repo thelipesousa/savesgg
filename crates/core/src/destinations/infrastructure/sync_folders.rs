@@ -2,21 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SyncProvider {
-    OneDrive,
-    GoogleDrive,
-    Dropbox,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SyncRoot {
-    pub provider: SyncProvider,
-    pub path: PathBuf,
-}
+pub use crate::destinations::domain::{SyncProvider, SyncRoot};
 
 /// Lê o `info.json` do Dropbox (contas pessoal e empresarial).
 pub fn dropbox_from_info(info: &Path) -> Vec<SyncRoot> {

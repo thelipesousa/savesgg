@@ -6,19 +6,17 @@ pub mod config;
 pub mod destinations;
 pub mod emulators;
 mod heuristics;
-pub mod legacy;
 pub mod manifest;
 pub mod pastas;
 pub mod paths;
-pub mod pending;
 pub mod protection;
-pub mod restore;
 pub mod scan;
 pub mod stores;
-pub mod sync_folders;
 pub mod watch;
 
 pub(crate) use backup::write_atomic as backup_write_atomic;
+pub use backup::{pending, restore};
+pub use destinations::infrastructure::{legacy, sync_folders};
 
 /// Erros do motor.
 #[derive(Debug, thiserror::Error)]

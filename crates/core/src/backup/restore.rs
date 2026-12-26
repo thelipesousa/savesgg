@@ -1,107 +1,19 @@
 //! Restauração: devolve cada save ao lugar certo, no PC atual.
 
 use std::collections::BTreeMap;
-use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
-pub use chrono::{DateTime, Utc};
-use serde::Serialize;
+use chrono::{DateTime, Utc};
 
-use crate::CoreError;
-use crate::backup::SnapshotMeta;
-use crate::backup::{
-    BackupOutcome, LibraryIndex, SnapshotRef, backup_game, latest_restorable, load_meta,
-    set_pinned, set_safety, snapshot_paths,
+use super::application::restore as app;
+pub use super::domain::restore_plan::{
+    BatchResult, RestoreItem, RestorePlan, RestoreReport, vars_for,
 };
-use crate::paths::expand;
+use super::infrastructure::fs_store::FsBackupStore;
+use super::infrastructure::save_files::FsSaveFiles;
+use crate::CoreError;
 pub use crate::paths::{GameVars, PathContext};
-use crate::scan::{DetectedGame, Source};
 use crate::stores::InstalledGame;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct RestoreItem {
-    pub zip_path: String,
-    pub template: String,
-    /// `None` = não deu para resolver neste PC (o usuário escolhe a pasta).
-    pub target: Option<PathBuf>,
-    pub exists: bool,
-    pub existing_modified: Option<DateTime<Utc>>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct RestorePlan {
-    pub game_id: String,
-    pub game_name: String,
-    pub stem: String,
-    pub items: Vec<RestoreItem>,
-    pub unresolved: usize,
-    pub conflicts: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct RestoreReport {
-    pub restored: usize,
-    pub safety_snapshot: Option<SnapshotRef>,
-}
-
-fn unsafe_path(s: &str) -> CoreError {
-    CoreError::UnsafePath(s.to_string())
-}
-
-/// Caminho dentro do zip: relativo, sem `..`, sem unidade.
-fn check_zip_path(p: &str) -> Result<(), CoreError> {
-    let bad = p.is_empty()
-        || p.starts_with('/')
-        || p.starts_with('\\')
-        || p.contains(':')
-        || p.split(['/', '\\']).any(|seg| seg == "..");
-    if bad { Err(unsafe_path(p)) } else { Ok(()) }
-}
-
-/// Template sem `..` (não pode escapar da pasta do marcador).
-fn check_template(t: &str) -> Result<(), CoreError> {
-    if t.split(['/', '\\']).any(|seg| seg == "..") {
-        Err(unsafe_path(t))
-    } else {
-        Ok(())
-    }
-}
-
-/// A unidade do caminho existe neste PC?
-fn drive_exists(p: &Path) -> bool {
-    let s = p.to_string_lossy().replace('\\', "/");
-    match s.split_once('/') {
-        Some((drive, _)) if !drive.is_empty() => Path::new(&format!("{drive}/")).exists(),
-        _ => false,
-    }
-}
-
-fn modified(p: &Path) -> Option<DateTime<Utc>> {
-    p.metadata()
-        .ok()?
-        .modified()
-        .ok()
-        .map(DateTime::<Utc>::from)
-}
-
-/// `<base>`/`<root>` do jogo no PC atual: o mesmo jogo (loja + ID) instalado aqui.
-/// Sem correspondência, os arquivos de `<base>`/`<root>` ficam como não resolvidos.
-pub fn vars_for(meta: &SnapshotMeta, installed: &[InstalledGame]) -> GameVars {
-    let Some(id) = meta.store_game_id.as_deref() else {
-        return GameVars::default();
-    };
-    installed
-        .iter()
-        .find(|i| i.store == meta.store && i.store_game_id.as_deref() == Some(id))
-        .map(|i| GameVars {
-            base: Some(i.install_dir.clone()),
-            root: i.store_root.clone(),
-            game: Some(i.name.clone()),
-            store_game_id: Some(id.to_string()),
-        })
-        .unwrap_or_default()
-}
 
 /// Monta o plano: para onde vai cada arquivo e o que já existe lá.
 pub fn plan_restore(
@@ -111,82 +23,16 @@ pub fn plan_restore(
     ctx: &PathContext,
     vars: &GameVars,
 ) -> Result<RestorePlan, CoreError> {
-    let meta = load_meta(dest_root, game_id, stem)?;
-    let mut c = ctx.clone();
-    if c.store_user_id.is_none() {
-        c.store_user_id = meta.store_user_id.clone();
-    }
-    let mut items = Vec::new();
-    for f in &meta.files {
-        check_zip_path(&f.zip_path)?;
-        check_template(&f.template)?;
-        let target = expand(&f.template, &c, vars)
-            .filter(|s| !s.contains(['*', '?']))
-            .map(PathBuf::from)
-            .filter(|p| drive_exists(p))
-            // Caminho absoluto (fora das pastas conhecidas): só vale se a pasta já existe
-            // aqui; senão é uma pasta fantasma que o jogo não lê, e o usuário escolhe.
-            .filter(|p| f.template.starts_with('<') || p.parent().is_some_and(Path::is_dir));
-        let exists = target.as_deref().is_some_and(Path::is_file);
-        items.push(RestoreItem {
-            zip_path: f.zip_path.clone(),
-            template: f.template.clone(),
-            existing_modified: if exists {
-                target.as_deref().and_then(modified)
-            } else {
-                None
-            },
-            exists,
-            target,
-        });
-    }
-    Ok(RestorePlan {
-        game_id: game_id.to_string(),
-        game_name: meta.game_name,
-        stem: stem.to_string(),
-        unresolved: items.iter().filter(|i| i.target.is_none()).count(),
-        conflicts: items.iter().filter(|i| i.exists).count(),
-        items,
-    })
+    let store = FsBackupStore::new(dest_root);
+    app::plan(&store, &FsSaveFiles, game_id, stem, ctx, vars)
 }
 
-/// Valida as pastas escolhidas pelo usuário para itens sem destino (zip_path → pasta) e
-/// devolve zip_path → arquivo final. Recusa pasta relativa/inexistente e dois arquivos
-/// indo para o mesmo lugar; ignora override de item que já tem destino.
+/// Valida as pastas escolhidas pelo usuário para itens sem destino (zip_path → pasta).
 pub fn resolve_overrides(
     plan: &RestorePlan,
     folders: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, PathBuf>, CoreError> {
-    let mut out = BTreeMap::new();
-    for item in plan.items.iter().filter(|i| i.target.is_none()) {
-        let Some(folder) = folders.get(&item.zip_path) else {
-            continue;
-        };
-        let dir = PathBuf::from(folder);
-        if !dir.is_absolute() || !dir.is_dir() {
-            return Err(unsafe_path(folder));
-        }
-        let name = Path::new(&item.zip_path)
-            .file_name()
-            .ok_or_else(|| unsafe_path(&item.zip_path))?;
-        out.insert(item.zip_path.clone(), dir.join(name));
-    }
-    let mut all_targets: Vec<String> = plan
-        .items
-        .iter()
-        .filter_map(|i| i.target.as_ref())
-        .chain(out.values())
-        .map(|p| crate::paths::norm(p).to_lowercase())
-        .collect();
-    let n = all_targets.len();
-    all_targets.sort();
-    all_targets.dedup();
-    if all_targets.len() != n {
-        return Err(CoreError::Format(
-            "dois arquivos iriam para o mesmo lugar; escolha pastas diferentes".into(),
-        ));
-    }
-    Ok(out)
+    app::resolve_overrides(&FsSaveFiles, plan, folders)
 }
 
 /// Executa o plano. `overrides` (zip_path → arquivo final) resolve itens sem destino.
@@ -198,145 +44,11 @@ pub fn apply_restore(
     overrides: &BTreeMap<String, PathBuf>,
     now: DateTime<Utc>,
 ) -> Result<RestoreReport, CoreError> {
-    let meta = load_meta(dest_root, &plan.game_id, &plan.stem)?;
-    let (zip_file, _) = snapshot_paths(dest_root, &plan.game_id, &plan.stem);
-    let mut zip = zip::ZipArchive::new(fs::File::open(&zip_file)?)
-        .map_err(|e| CoreError::Format(e.to_string()))?;
-
-    // 1. Lê e confere tudo antes de escrever qualquer coisa.
-    let mut writes: Vec<(PathBuf, Vec<u8>)> = Vec::new();
-    for item in &plan.items {
-        check_zip_path(&item.zip_path)?;
-        let Some(target) = overrides.get(&item.zip_path).or(item.target.as_ref()) else {
-            continue;
-        };
-        let expected = meta
-            .files
-            .iter()
-            .find(|f| f.zip_path == item.zip_path)
-            .ok_or_else(|| unsafe_path(&item.zip_path))?;
-        let mut entry = zip
-            .by_name(&item.zip_path)
-            .map_err(|e| CoreError::Format(e.to_string()))?;
-        let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes)?;
-        if blake3::hash(&bytes).to_hex().as_str() != expected.blake3 {
-            return Err(CoreError::Format(format!(
-                "conteúdo de {} não confere com o backup",
-                item.zip_path
-            )));
-        }
-        writes.push((target.clone(), bytes));
-    }
-
-    // 2. Todo destino existente precisa aceitar escrita (jogo aberto costuma deixar
-    //    ler mas não escrever): melhor falhar antes do que restaurar pela metade.
-    for (target, _) in &writes {
-        if target.is_file()
-            && let Err(e) = fs::OpenOptions::new().write(true).open(target)
-        {
-            return Err(if matches!(e.raw_os_error(), Some(32) | Some(33)) {
-                CoreError::FileLocked(target.clone())
-            } else {
-                e.into()
-            });
-        }
-    }
-
-    // 3. Backup de segurança do que vai ser sobrescrito.
-    let existing: Vec<PathBuf> = writes
-        .iter()
-        .map(|(t, _)| t.clone())
-        .filter(|t| t.is_file())
-        .collect();
-    let mut safety_snapshot = None;
-    if !existing.is_empty() {
-        let game = DetectedGame {
-            id: plan.game_id.clone(),
-            name: meta.game_name.clone(),
-            store: meta.store,
-            save_roots: existing
-                .iter()
-                .filter_map(|p| p.parent().map(Path::to_path_buf))
-                .collect(),
-            total_bytes: 0,
-            files: existing,
-            cloud: Default::default(),
-            source: Source::Manifesto,
-            exe_hint: None,
-            base: None,
-            root: None,
-            store_game_id: None,
-            patterns: Vec::new(),
-            steam_app_id: None,
-            last_modified: None,
-        };
-        // `SemMudanca`: o que está no PC já é igual à versão mais recente guardada, então
-        // não há o que proteger e nenhuma versão normal é marcada como de segurança.
-        if let BackupOutcome::Created(r) = backup_game(&game, ctx, dest_root, usize::MAX, now)? {
-            set_pinned(dest_root, &plan.game_id, &r.stem, true)?;
-            set_safety(dest_root, &plan.game_id, &r.stem)?;
-            safety_snapshot = Some(SnapshotRef {
-                pinned: true,
-                safety: true,
-                ..r
-            });
-        }
-    }
-
-    // 4. Escreve. Se algo falhar no meio, diz qual versão guarda o estado anterior.
-    for (i, (target, bytes)) in writes.iter().enumerate() {
-        let r = target
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .map_err(CoreError::from)
-            .and_then(|_| crate::backup_write_atomic(target, bytes));
-        if let Err(e) = r {
-            if i == 0 {
-                return Err(e);
-            }
-            let seg = safety_snapshot
-                .as_ref()
-                .map_or("nenhuma".to_string(), |s| s.stem.clone());
-            return Err(CoreError::Format(format!(
-                "restauração parcial ({i} de {} arquivos); a versão de segurança é {seg}: {e}",
-                writes.len()
-            )));
-        }
-    }
-    Ok(RestoreReport {
-        restored: writes.len(),
-        safety_snapshot,
-    })
+    let store = FsBackupStore::new(dest_root);
+    app::apply(plan, &store, &FsSaveFiles, ctx, overrides, now)
 }
 
-/// Resultado da restauração de um jogo dentro de um lote.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "tipo", rename_all = "snake_case")]
-pub enum BatchResult {
-    /// `safety`: versão criada com o que estava no PC antes (se havia algo).
-    #[serde(rename = "restaurado")]
-    Restored {
-        #[serde(rename = "arquivos")]
-        files: usize,
-        #[serde(rename = "seguranca")]
-        safety: Option<String>,
-    },
-    /// Algum arquivo não tem destino neste PC; o usuário escolhe a pasta pelo fluxo de um jogo.
-    #[serde(rename = "precisa_de_pasta")]
-    NeedsFolder {
-        #[serde(rename = "faltando")]
-        missing: usize,
-    },
-    #[serde(rename = "erro")]
-    Error {
-        #[serde(rename = "mensagem")]
-        message: String,
-    },
-}
-
-/// Restaura a versão mais recente (que não seja de segurança) de um jogo, só se todos os
-/// arquivos tiverem destino resolvido. Erros viram `Erro`, para o lote seguir.
+/// Restaura a versão mais recente (que não seja de segurança) de um jogo.
 pub fn restore_latest(
     dest_root: &Path,
     game_id: &str,
@@ -344,55 +56,15 @@ pub fn restore_latest(
     installed: &[InstalledGame],
     now: DateTime<Utc>,
 ) -> BatchResult {
-    let error = |e: CoreError| BatchResult::Error {
-        message: e.to_string(),
-    };
-    let idx = match LibraryIndex::load(dest_root) {
-        Ok(i) => i,
-        Err(e) => return error(e),
-    };
-    let Some(refs) = idx.games.get(game_id).filter(|v| !v.is_empty()) else {
-        return BatchResult::Error {
-            message: "jogo não encontrado neste backup".into(),
-        };
-    };
-    let Some(r) = latest_restorable(refs) else {
-        return BatchResult::Error {
-            message: "só há versões de segurança deste jogo".into(),
-        };
-    };
-    let meta = match load_meta(dest_root, game_id, &r.stem) {
-        Ok(m) => m,
-        Err(e) => return error(e),
-    };
-    let plan = match plan_restore(
-        dest_root,
-        game_id,
-        &r.stem,
-        ctx,
-        &vars_for(&meta, installed),
-    ) {
-        Ok(p) => p,
-        Err(e) => return error(e),
-    };
-    if plan.unresolved > 0 {
-        return BatchResult::NeedsFolder {
-            missing: plan.unresolved,
-        };
-    }
-    match apply_restore(&plan, dest_root, ctx, &BTreeMap::new(), now) {
-        Ok(rep) => BatchResult::Restored {
-            files: rep.restored,
-            safety: rep.safety_snapshot.map(|s| s.stem),
-        },
-        Err(e) => error(e),
-    }
+    let store = FsBackupStore::new(dest_root);
+    app::restore_latest(&store, &FsSaveFiles, game_id, ctx, installed, now)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::backup::{BackupOutcome, LibraryIndex, backup_game, load_meta, snapshot_paths};
+    use crate::backup::{latest_restorable, set_safety};
     use crate::manifest::{CloudFlags, Store};
     use crate::scan::{DetectedGame, Source};
     use chrono::{Duration, TimeZone, Utc};

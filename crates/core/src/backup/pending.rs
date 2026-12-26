@@ -4,40 +4,20 @@
 //! Cada destino tem uma pasta própria em `%LOCALAPPDATA%\SavesGG\pendentes\<hash>`,
 //! com o mesmo formato de um destino normal (`SavesGG\<jogo>\<versão>.zip/.json`).
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::application::flush::flush;
+use super::application::ports::{BackupStore, VersionId};
+use super::infrastructure::fs_store::FsBackupStore;
 use crate::CoreError;
-use crate::backup::{LibraryIndex, backup_root};
 
 /// Pasta de pendentes de um destino (o id vira hash: tem `:` e `/`).
 pub fn pending_root(base: &Path, destination_id: &str) -> PathBuf {
     base.join(&blake3::hash(destination_id.as_bytes()).to_hex()[..16])
 }
 
-/// Versões completas (`.zip` com `.json`) de uma pasta `SavesGG`.
-pub(crate) fn versions(root: &Path) -> Vec<(String, PathBuf, PathBuf)> {
-    let Ok(games) = fs::read_dir(backup_root(root)) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for g in games.flatten().filter(|e| e.path().is_dir()) {
-        let game = g.file_name().to_string_lossy().into_owned();
-        let Ok(files) = fs::read_dir(g.path()) else {
-            continue;
-        };
-        for f in files.flatten() {
-            let zip = f.path();
-            if zip.extension().is_some_and(|x| x == "zip") {
-                let json = zip.with_extension("json");
-                if json.is_file() {
-                    out.push((game.clone(), zip, json));
-                }
-            }
-        }
-    }
-    out.sort();
-    out
+fn versions(root: &Path) -> Vec<VersionId> {
+    FsBackupStore::new(root).complete_versions()
 }
 
 /// Quantas versões esperam envio.
@@ -45,64 +25,18 @@ pub fn pending_count(pending_root: &Path) -> usize {
     versions(pending_root).len()
 }
 
-fn copy_atomic(from: &Path, to: &Path) -> Result<(), CoreError> {
-    let mut tmp = to.as_os_str().to_os_string();
-    tmp.push(".tmp");
-    let tmp = PathBuf::from(tmp);
-    fs::copy(from, &tmp)?;
-    fs::OpenOptions::new().write(true).open(&tmp)?.sync_all()?;
-    fs::rename(&tmp, to).inspect_err(|_| {
-        let _ = fs::remove_file(&tmp);
-    })?;
-    Ok(())
-}
-
-/// Envia os pendentes para o destino. Copia o zip e depois o json (o índice do
-/// destino se reconstrói pelos json), grava o índice e só então limpa o pendente.
+/// Envia os pendentes para o destino e limpa a fila.
 pub fn flush_pending(pending_root: &Path, dest_root: &Path) -> Result<usize, CoreError> {
     flush_listed(pending_root, dest_root, &versions(pending_root))
 }
 
-/// Envia só as versões listadas e apaga do pendente só elas: uma versão que
-/// entrar na fila durante o envio fica para a próxima vez.
-pub(crate) fn flush_listed(
+fn flush_listed(
     pending_root: &Path,
     dest_root: &Path,
-    list: &[(String, PathBuf, PathBuf)],
+    list: &[VersionId],
 ) -> Result<usize, CoreError> {
-    if list.is_empty() {
-        return Ok(0);
-    }
-    if !dest_root.is_dir() {
-        return Err(CoreError::DestinationUnavailable(dest_root.to_path_buf()));
-    }
-    let mut sent = 0;
-    for (game, zip, json) in list {
-        let dir = backup_root(dest_root).join(game);
-        fs::create_dir_all(&dir)?;
-        let (Some(zname), Some(jname)) = (zip.file_name(), json.file_name()) else {
-            continue;
-        };
-        if dir.join(zname).is_file() && dir.join(jname).is_file() {
-            continue;
-        }
-        copy_atomic(zip, &dir.join(zname))?;
-        copy_atomic(json, &dir.join(jname))?;
-        sent += 1;
-    }
-    LibraryIndex::load(dest_root)?.save_atomic(dest_root)?;
-    // Só o que foi enviado sai da fila; o índice da fila é refeito pelo que sobrou.
-    for (_, zip, json) in list {
-        let _ = fs::remove_file(zip);
-        let _ = fs::remove_file(json);
-    }
-    let rest = LibraryIndex::rebuild_from_sidecars(pending_root);
-    if rest.games.values().all(|v| v.is_empty()) {
-        let _ = fs::remove_dir_all(backup_root(pending_root));
-    } else {
-        rest.save_atomic(pending_root)?;
-    }
-    Ok(sent)
+    let queue = FsBackupStore::new(pending_root);
+    flush(&queue, &FsBackupStore::new(dest_root), list)
 }
 
 #[cfg(test)]
