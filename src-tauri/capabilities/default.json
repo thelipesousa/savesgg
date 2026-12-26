@@ -53,6 +53,8 @@
     "allow-gta6-forget-keys",
     "allow-gta6-pick-target-folder",
     "allow-gta6-convert",
+    "allow-gta6-export-preview",
+    "allow-gta6-export",
     "allow-gta6-undo-preview",
     "allow-gta6-undo",
     "updater:default",

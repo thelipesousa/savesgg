@@ -45,6 +45,8 @@ fn main() {
         "gta6_forget_keys",
         "gta6_pick_target_folder",
         "gta6_convert",
+        "gta6_export_preview",
+        "gta6_export",
         "gta6_undo_preview",
         "gta6_undo",
     ];

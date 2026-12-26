@@ -180,6 +180,25 @@ export interface Gta6Result {
   zip_name: string | null;
 }
 
+export type Gta6ExportStatus = "ready" | "older_than_ps5" | "not_on_ps5" | "damaged";
+
+/** Um save do PC comparado com o do PS5. */
+export interface Gta6ExportRow {
+  slot: string;
+  /** Vazio quando o save está danificado. */
+  title: string;
+  saved_at: string | null;
+  ps5_saved_at: string | null;
+  autosave: boolean;
+  status: Gta6ExportStatus;
+}
+
+export interface Gta6ExportResult {
+  /** Pasta criada com os zips e as instruções. */
+  folder: string;
+  files: string[];
+}
+
 export interface Gta6UndoPreview {
   /** Saves alterados depois da conversão (o progresso novo sai do jogo). */
   changed: string[];

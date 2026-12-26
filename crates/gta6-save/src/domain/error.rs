@@ -40,6 +40,10 @@ pub enum SaveError {
         "O PS5 ainda não tem um save no espaço {0}. Crie um save nele no console e exporte de novo."
     )]
     NotOnPs5(String),
+    #[error(
+        "O save {0} do PS5 é mais novo que o do PC. Atualize a lista e confirme antes de gerar."
+    )]
+    NewerOnPs5(String),
     #[error("O save do PS5 usado como modelo está incompleto ou tem um formato desconhecido.")]
     BadTemplate,
     #[error("Este salvamento automático não cabe no espaço reservado pelo PS5.")]

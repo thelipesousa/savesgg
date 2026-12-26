@@ -10,6 +10,8 @@ import type {
   RestoreReport,
   SettingsView,
   AutoStatusView,
+  Gta6ExportResult,
+  Gta6ExportRow,
   Gta6Inspection,
   Gta6Result,
   Gta6Status,
@@ -77,6 +79,11 @@ export const api = {
   /** No Victory abre o "Salvar como"; null se o usuário cancelar. */
   gta6Convert: (target: Gta6Target, slots: string[]) =>
     invoke<Gta6Result | null>("gta6_convert", { target, slots }),
+  /** Compara os saves do PC com os do zip do PS5 já escolhido. */
+  gta6ExportPreview: (target: Gta6Target) => invoke<Gta6ExportRow[]>("gta6_export_preview", { target }),
+  /** Pede uma pasta e grava um zip por save; null se o usuário cancelar. */
+  gta6Export: (target: Gta6Target, slots: string[], allowOlder: boolean) =>
+    invoke<Gta6ExportResult | null>("gta6_export", { target, slots, allowOlder }),
   gta6UndoPreview: (id: string) => invoke<Gta6UndoPreview>("gta6_undo_preview", { id }),
   gta6Undo: (id: string) => invoke<void>("gta6_undo", { id }),
 };

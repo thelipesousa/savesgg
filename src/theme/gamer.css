@@ -20,6 +20,8 @@
   --fonte-titulo: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --fonte-mono: "Cascadia Code", Consolas, monospace;
   --brilho: 0 0 24px rgb(25 230 160 / 0.25);
+  /* Caixas de seleção e rádios na cor do tema, não no azul do navegador. */
+  accent-color: var(--destaque);
 }
 
 html,

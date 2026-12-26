@@ -176,14 +176,15 @@ O backup é gravado primeiro numa pasta local (`%LOCALAPPDATA%\SavesGG\nuvem\...
 
 Para testar em desenvolvimento, defina as variáveis `SAVESGG_GOOGLE_CLIENT_ID` e `SAVESGG_GOOGLE_CLIENT_SECRET` antes de `npm run tauri dev`.
 
-## Converter save do GTA 6 (PS5 para PC)
+## Converter save do GTA 6 (PS5 e PC)
 
-A tela **Converter save** leva o progresso do GTA 6 do PS5 para o VODKA (grava direto na pasta) ou para o Victory (gera um zip, importado no jogo com F1).
+A tela **Converter save** tem duas direções. **PS5 para PC** leva o progresso do GTA 6 do PS5 para o VODKA (grava direto na pasta) ou para o Victory (gera um zip, importado no jogo com F1).
 
 - O save precisa estar **descriptografado**, como o zip que o GarlicTransfer exporta. O SavesGG não fala com o PS5.
 - A conversão usa dois valores do jogo que **não vêm no SavesGG**: você escolhe o arquivo `gta6_save_tool.py` uma vez. Ele é lido como texto, nunca executado, e os valores ficam só neste PC, fora dos logs, dos backups e da nuvem. O botão **Esquecer** apaga.
 - Antes de gravar, o SavesGG exige o programa fechado, guarda uma cópia dos saves que já estavam lá e confere o resultado. **Desfazer** volta só os saves trocados.
 - Formato desconhecido é recusado, sem tentar adivinhar.
+- **PC para PS5** gera um zip por save, usando o seu save do PS5 como modelo, sem alterar nada no PC. O app compara as datas e avisa quando o save do PS5 é mais novo. Criptografar e enviar ao console ainda são feitos fora do SavesGG: a pasta gerada traz as instruções.
 
 O código fica em `crates/gta6-save`, em Clean Architecture: `domain` (formato do save), `application` (conferir, converter e desfazer) e `infrastructure` (zip, pastas e chaves). Os comandos do app estão em `src-tauri/src/gta6.rs`.
 

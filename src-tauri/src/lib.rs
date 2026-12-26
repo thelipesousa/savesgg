@@ -137,6 +137,8 @@ pub fn run() {
             gta6::gta6_forget_keys,
             gta6::gta6_pick_target_folder,
             gta6::gta6_convert,
+            gta6::gta6_export_preview,
+            gta6::gta6_export,
             gta6::gta6_undo_preview,
             gta6::gta6_undo,
         ])

@@ -108,7 +108,7 @@ fn returns_to_the_ps5_unchanged() {
     let rows = compare(&pc, &found, &keys);
     assert!(rows.iter().all(|r| r.status == ExportStatus::Ready));
     let slots: Vec<String> = rows.iter().map(|r| r.slot.clone()).collect();
-    for p in build(&pc, &template, &slots, &keys).unwrap() {
+    for p in build(&pc, &template, &slots, false, &keys).unwrap() {
         let original = &found.saves[&p.slot];
         let full = [original.data.as_slice(), &original.tail].concat();
         for f in &p.files {

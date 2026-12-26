@@ -12,14 +12,16 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
 use gta6_save::application::convert::{Request, convert_for_victory, convert_into_folder};
+use gta6_save::application::export_ps5::{ExportRow, build, compare, read_pc};
 use gta6_save::application::inspect::{SaveView, find_saves, views};
 use gta6_save::application::ports::{
-    KeyStore, ProcessProbe, RawFile, Record, SafetyStore, SaveSource, SlotStore, Target,
+    Container, KeyStore, ProcessProbe, RawFile, Record, SafetyStore, SaveSource, SlotStore, Target,
 };
 use gta6_save::application::undo::{self, UndoPreview};
 use gta6_save::domain::SaveError;
 use gta6_save::infrastructure::folder::{FolderStore, resolve};
 use gta6_save::infrastructure::key_file::read_key_file;
+use gta6_save::infrastructure::ps5_out::write_packages;
 use gta6_save::infrastructure::safety::DiskSafety;
 use gta6_save::infrastructure::source::FileSource;
 use gta6_save::infrastructure::store::{ChosenFolders, FileKeyStore};
@@ -390,6 +392,73 @@ fn convert(
         converted,
         zip_name: zip.and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned())),
     })
+}
+
+#[derive(Serialize)]
+pub struct ExportView {
+    folder: String,
+    files: Vec<String>,
+}
+
+/// Os saves do PC, com o programa fechado.
+fn pc_containers(files: &Files, target: Target) -> Result<Vec<Container>, SaveError> {
+    let root = files.folder(target).ok_or(SaveError::TargetNotFound)?;
+    read_pc(target, &FolderStore::new(root), &SystemProbe)
+}
+
+#[tauri::command]
+pub async fn gta6_export_preview(
+    state: State<'_, Gta6State>,
+    target: Target,
+) -> Res<Vec<ExportRow>> {
+    let source = state.source().ok_or_else(|| message(SaveError::NoSaves))?;
+    let files = state.files();
+    blocking(move || {
+        let run = || {
+            let keys = files.keys().load().ok_or(SaveError::MissingKeys)?;
+            let template = find_saves(&source.files, Some(&keys))?;
+            Ok(compare(&pc_containers(&files, target)?, &template, &keys))
+        };
+        run().map_err(message)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn gta6_export(
+    app: AppHandle,
+    state: State<'_, Gta6State>,
+    target: Target,
+    slots: Vec<String>,
+    allow_older: bool,
+) -> Res<Option<ExportView>> {
+    let source = state.source().ok_or_else(|| message(SaveError::NoSaves))?;
+    let Some(parent) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let parent = parent.into_path().map_err(|_| "pasta inválida")?;
+    let (files, busy) = (state.files(), state.busy.clone());
+    blocking(move || {
+        let _one = lock(&busy);
+        let run = || {
+            let keys = files.keys().load().ok_or(SaveError::MissingKeys)?;
+            let pc = pc_containers(&files, target)?;
+            write_packages(
+                &parent,
+                &build(&pc, &source.files, &slots, allow_older, &keys)?,
+            )
+        };
+        let done = run().map_err(message)?;
+        log::info!(
+            "conversor do GTA 6: {} save(s) para o PS5",
+            done.files.len()
+        );
+        Ok(Some(ExportView {
+            folder: done.folder.to_string_lossy().into(),
+            files: done.files,
+        }))
+    })
+    .await
 }
 
 #[tauri::command]

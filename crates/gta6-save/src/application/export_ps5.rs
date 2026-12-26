@@ -41,6 +41,7 @@ pub struct ExportRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ps5Package {
     pub slot: String,
+    pub autosave: bool,
     pub files: Vec<RawFile>,
 }
 
@@ -96,10 +97,14 @@ pub fn read_pc(
 }
 
 /// Monta os saves escolhidos. Um problema em qualquer um para tudo.
+///
+/// `allow_older`: a pessoa confirmou trocar um save mais novo do PS5 por um mais antigo.
+/// Sem isso é recusado aqui também, porque o save do PC pode mudar depois da comparação.
 pub fn build(
     pc: &[Container],
     template_files: &[RawFile],
     slots: &[String],
+    allow_older: bool,
     keys: &SealKeys,
 ) -> Res<Vec<Ps5Package>> {
     if slots.is_empty() {
@@ -120,10 +125,14 @@ pub fn build(
                 .saves
                 .get(slot)
                 .ok_or_else(|| SaveError::NotOnPs5(slot.into()))?;
+            if !allow_older && header.saved_at < ps5.header.saved_at {
+                return Err(SaveError::NewerOnPs5(slot.into()));
+            }
             let files = package(ps5, &header, data, template_files, keys)?;
             verify(&files, slot, data, keys)?;
             Ok(Ps5Package {
                 slot: slot.into(),
+                autosave: ps5.autosave,
                 files,
             })
         })
@@ -273,7 +282,7 @@ mod tests {
     #[test]
     fn story_save_goes_into_the_folder_of_the_ps5_save() {
         let pc = [pc("SARC0000", "Missão nova", 90)];
-        let made = build(&pc, &template(5), &["SARC0000".into()], &fake_keys()).unwrap();
+        let made = build(&pc, &template(5), &["SARC0000".into()], false, &fake_keys()).unwrap();
         let names: Vec<&str> = made[0].files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(
             names,
@@ -298,7 +307,7 @@ mod tests {
     #[test]
     fn autosave_keeps_the_fixed_size_and_what_the_ps5_left_after_it() {
         let pc = [pc("SARC0015", "auto novo", 90)];
-        let made = build(&pc, &template(5), &["SARC0015".into()], &fake_keys()).unwrap();
+        let made = build(&pc, &template(5), &["SARC0015".into()], false, &fake_keys()).unwrap();
         let memory = get(&made[0], "memory.dat");
         let save_len = pc[0].files["0"].len();
         assert_eq!(memory.len(), save_len + 500);
@@ -334,11 +343,11 @@ mod tests {
         let pc = [pc("SARC0001", "x", 90)];
         let k = fake_keys();
         assert!(matches!(
-            build(&pc, &template(5), &["SARC0001".into()], &k),
+            build(&pc, &template(5), &["SARC0001".into()], false, &k),
             Err(SaveError::NotOnPs5(_))
         ));
         assert!(matches!(
-            build(&pc, &template(5), &[], &k),
+            build(&pc, &template(5), &[], false, &k),
             Err(SaveError::NothingSelected)
         ));
     }
@@ -352,14 +361,14 @@ mod tests {
             let mut t = template(5);
             t.retain(|f| f.name != format!("sdimg_SAVEDATASARC0000/{missing}"));
             assert!(matches!(
-                build(&pc, &t, &slots, &k),
+                build(&pc, &t, &slots, false, &k),
                 Err(SaveError::BadTemplate)
             ));
         }
         let mut t = template(5);
         t.push(file("sdimg_SAVEDATASARC0000/sce_sys/keystone", vec![1]));
         assert!(matches!(
-            build(&pc, &t, &slots, &k),
+            build(&pc, &t, &slots, false, &k),
             Err(SaveError::BadTemplate)
         ));
     }
@@ -372,7 +381,7 @@ mod tests {
             f.name = f.name.replace("sdimg_SAVE", "sdimg_sce_bu_SAVE");
         }
         let pc = [pc("SARC0000", "x", 90)];
-        assert!(build(&pc, &t, &["SARC0000".into()], &k).is_err());
+        assert!(build(&pc, &t, &["SARC0000".into()], false, &k).is_err());
         let found = find_saves(&t, Some(&k)).unwrap();
         assert_eq!(compare(&pc, &found, &k)[0].status, ExportStatus::Damaged);
     }
@@ -398,11 +407,11 @@ mod tests {
         ));
         let pc = [pc("SARC0000", "x", 90), pc("SARC0001", "y", 90)];
         assert!(matches!(
-            build(&pc, &t, &["SARC0001".into()], &k),
+            build(&pc, &t, &["SARC0001".into()], false, &k),
             Err(SaveError::BadTemplate)
         ));
         assert!(matches!(
-            build(&pc, &t, &["SARC0000".into()], &k),
+            build(&pc, &t, &["SARC0000".into()], false, &k),
             Err(SaveError::VerifyFailed)
         ));
     }
@@ -415,7 +424,7 @@ mod tests {
             let mut t = template(5);
             t.push(file(&format!("sdimg_SAVEDATASARC0000/{bad}"), vec![1]));
             assert!(matches!(
-                build(&pc, &t, &["SARC0000".into()], &k),
+                build(&pc, &t, &["SARC0000".into()], false, &k),
                 Err(SaveError::BadTemplate)
             ));
         }
@@ -427,7 +436,7 @@ mod tests {
         let mut t = template(5);
         t.retain(|f| !f.name.ends_with("/SARC0000"));
         let pc = [pc("SARC0000", "x", 90)];
-        let made = build(&pc, &t, &["SARC0000".into()], &k).unwrap();
+        let made = build(&pc, &t, &["SARC0000".into()], false, &k).unwrap();
         assert!(!get(&made[0], "/SARC0000").is_empty());
     }
 
@@ -436,6 +445,18 @@ mod tests {
         let k = fake_keys();
         let mut c = pc("SARC0000", "x", 90);
         c.files.get_mut("0").unwrap().extend_from_slice(&[0; 64]);
-        assert!(build(&[c], &template(5), &["SARC0000".into()], &k).is_ok());
+        assert!(build(&[c], &template(5), &["SARC0000".into()], false, &k).is_ok());
+    }
+
+    #[test]
+    fn older_save_needs_to_be_allowed() {
+        let k = fake_keys();
+        let pc = [pc("SARC0000", "antigo", 2)];
+        let slots = ["SARC0000".to_string()];
+        assert!(matches!(
+            build(&pc, &template(5), &slots, false, &k),
+            Err(SaveError::NewerOnPs5(_))
+        ));
+        assert!(build(&pc, &template(5), &slots, true, &k).is_ok());
     }
 }

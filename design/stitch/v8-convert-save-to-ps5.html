@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pt-BR"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SavesGG — Converter save</title>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Segoe+UI:wght@100..900&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-background": "#dde4df",
+            "on-error": "#690005",
+            "on-tertiary": "#680013",
+            "on-tertiary-container": "#ae0026",
+            "primary-fixed": "#48ffb7",
+            "tertiary": "#ffe0de",
+            "outline": "#84958a",
+            "surface-container-lowest": "#09100d",
+            "surface-variant": "#2f3633",
+            "surface-container-highest": "#2f3633",
+            "primary-fixed-dim": "#06e29c",
+            "surface-bright": "#333b37",
+            "surface-container-high": "#242c28",
+            "surface-tint": "#06e29c",
+            "on-tertiary-fixed-variant": "#92001f",
+            "background": "#0e1512",
+            "surface": "#0e1512",
+            "tertiary-container": "#ffb9b8",
+            "surface-container": "#1a211e",
+            "on-primary-fixed-variant": "#005236",
+            "on-surface": "#dde4df",
+            "on-primary-fixed": "#002113",
+            "outline-variant": "#3b4a41",
+            "tertiary-fixed": "#ffdad9",
+            "on-secondary-container": "#3c2500",
+            "on-secondary-fixed": "#291800",
+            "on-tertiary-fixed": "#410008",
+            "secondary": "#ffb955",
+            "surface-dim": "#0e1512",
+            "inverse-surface": "#dde4df",
+            "secondary-fixed": "#ffddb4",
+            "on-error-container": "#ffdad6",
+            "primary": "#7affc2",
+            "primary-container": "#19e6a0",
+            "on-secondary": "#452b00",
+            "surface-container-low": "#161d1a",
+            "tertiary-fixed-dim": "#ffb3b2",
+            "on-primary": "#003824",
+            "secondary-fixed-dim": "#ffb955",
+            "error-container": "#93000a",
+            "on-secondary-fixed-variant": "#633f00",
+            "on-surface-variant": "#bacbbf",
+            "on-primary-container": "#006241",
+            "inverse-primary": "#006c49",
+            "secondary-container": "#c48313",
+            "error": "#ffb4ab",
+            "inverse-on-surface": "#2b322f"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "margin": "1.5rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "space-xl": "2rem",
+            "gutter": "1rem"
+          },
+          "fontFamily": {
+            "body-md": ["Segoe UI"],
+            "title-lg": ["Segoe UI"],
+            "body-lg": ["Segoe UI"],
+            "headline-lg": ["Segoe UI"],
+            "label-sm": ["Segoe UI"],
+            "title-md": ["Segoe UI"],
+            "label-md": ["Segoe UI"],
+            "headline-md": ["Segoe UI"],
+            "headline-sm": ["Segoe UI"],
+            "label-lg": ["Segoe UI"],
+            "body-sm": ["Segoe UI"]
+          },
+          "fontSize": {
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "title-lg": ["16px", { "lineHeight": "22px", "fontWeight": "600" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "title-md": ["14px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "label-lg": ["14px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 20px;
+      line-height: 1;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body-md text-body-md antialiased selection:bg-primary-container selection:text-on-primary-fixed">
+<div class="flex h-screen w-full overflow-hidden">
+<!-- SideNavBar -->
+<aside class="bg-surface-container-low dark:bg-surface-container-low border-r border-outline-variant dark:border-outline-variant flex flex-col justify-between h-screen w-[220px] shrink-0 p-4">
+<div class="flex flex-col gap-6">
+<!-- Brand Header -->
+<div class="px-3 pt-2">
+<span class="text-title-lg font-title-lg text-on-surface dark:text-on-surface tracking-tight">SavesGG</span>
+</div>
+<!-- Navigation Items -->
+<nav aria-label="Navegação principal" class="flex flex-col gap-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" data-icon="home">home</span>
+<span>Início</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" data-icon="restore">restore</span>
+<span>Restaurar</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-surface-container-high text-primary dark:text-primary font-label-lg text-label-lg transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" data-icon="swap_horiz">swap_horiz</span>
+<span>Converter save</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+<span>Configurações</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" data-icon="info">info</span>
+<span>Sobre</span>
+</a>
+</nav>
+</div>
+</aside>
+<!-- Main Content Area -->
+<main class="flex-1 overflow-y-auto bg-background">
+<div class="max-w-3xl mx-auto px-6 py-8 flex flex-col gap-6">
+<!-- 1. Cabeçalho -->
+<header class="flex flex-col gap-4">
+<h1 class="font-headline-lg text-headline-lg text-on-surface">Converter save</h1>
+<div class="flex flex-col gap-2.5">
+<div aria-label="Direção da conversão" class="inline-flex p-1 bg-surface-container-low border border-outline-variant rounded-full self-start" role="tablist">
+<button aria-selected="false" class="direction-btn px-4 py-1.5 rounded-full font-label-lg text-label-lg text-on-surface-variant hover:text-on-surface transition-colors duration-150" data-direction="ps5-to-pc" role="tab" type="button">
+                PS5 para PC
+              </button>
+<button aria-selected="true" class="direction-btn px-4 py-1.5 rounded-full font-label-lg text-label-lg bg-primary-container text-on-primary-fixed transition-colors duration-150" data-direction="pc-to-ps5" role="tab" type="button">
+                PC para PS5
+              </button>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant" id="direction-desc">
+              Leve de volta ao PS5 o progresso que você fez no PC.
+            </p>
+</div>
+</header>
+<!-- 2. Cartão "1. Saves do PC" -->
+<section class="bg-surface-container-low border border-outline-variant rounded-xl p-6 flex flex-col gap-4">
+<h2 class="font-title-lg text-title-lg text-on-surface">1. Saves do PC</h2>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+<!-- Opção VODKA (Selecionada) -->
+<button class="pc-save-card flex items-center justify-between gap-3 p-4 rounded-lg bg-surface-container border border-primary-container text-left transition-colors duration-150" data-pc-save="vodka" type="button">
+<span class="font-title-md text-title-md text-on-surface">VODKA</span>
+<span class="px-2.5 py-0.5 rounded-full bg-primary-container/15 text-primary font-label-sm text-label-sm border border-primary-container/30">
+                Encontrado neste PC
+              </span>
+</button>
+<!-- Opção Victory (Não selecionada) -->
+<button class="pc-save-card flex items-center justify-between gap-3 p-4 rounded-lg bg-surface-container border border-outline-variant hover:border-outline text-left transition-colors duration-150" data-pc-save="victory" type="button">
+<span class="font-title-md text-title-md text-on-surface">Victory</span>
+</button>
+</div>
+</section>
+<!-- 3. Cartão "2. Seu save do PS5" -->
+<section class="bg-surface-container-low border border-outline-variant rounded-xl p-6 flex flex-col gap-3">
+<h2 class="font-title-lg text-title-lg text-on-surface">2. Seu save do PS5</h2>
+<div class="flex items-center justify-between gap-4 p-3 rounded-lg bg-surface-container border border-outline-variant">
+<div class="flex items-center gap-3 min-w-0">
+<span class="material-symbols-outlined text-on-surface-variant shrink-0" data-icon="folder_zip">folder_zip</span>
+<span class="font-body-md text-body-md text-on-surface truncate">saves-ps5.zip</span>
+</div>
+<button class="px-4 py-1.5 rounded-full bg-surface-container-high border border-outline-variant text-on-surface font-label-lg text-label-lg hover:bg-surface-bright transition-colors duration-150 shrink-0" type="button">
+              Trocar arquivo
+            </button>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            Serve de modelo. Precisa ser da mesma conta e estar descriptografado.
+          </p>
+</section>
+<!-- 4. Cartão "3. Escolha os saves" -->
+<section class="bg-surface-container-low border border-outline-variant rounded-xl p-6 flex flex-col gap-4">
+<h2 class="font-title-lg text-title-lg text-on-surface">3. Escolha os saves</h2>
+<div class="flex flex-col gap-2">
+<!-- Linha 1 (marcada) -->
+<label class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-lg bg-surface-container border border-outline-variant hover:border-outline cursor-pointer transition-colors duration-150">
+<div class="flex items-center gap-3">
+<input checked="" class="w-4 h-4 rounded bg-surface-container-low border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<span class="font-title-md text-title-md text-on-surface">Um dia de praia</span>
+</div>
+<div class="flex items-center gap-6 pl-7 sm:pl-0">
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">No PC</span>
+<span class="font-body-sm text-body-sm text-on-surface">26/12 14:10</span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">No PS5</span>
+<span class="font-body-sm text-body-sm text-on-surface">20/12 15:30</span>
+</div>
+</div>
+</label>
+<!-- Linha 2 (marcada) -->
+<label class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-lg bg-surface-container border border-outline-variant hover:border-outline cursor-pointer transition-colors duration-150">
+<div class="flex items-center gap-3">
+<input checked="" class="w-4 h-4 rounded bg-surface-container-low border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<span class="font-title-md text-title-md text-on-surface">Salvamento automático</span>
+</div>
+<div class="flex items-center gap-6 pl-7 sm:pl-0">
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">No PC</span>
+<span class="font-body-sm text-body-sm text-on-surface">26/12 14:32</span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">No PS5</span>
+<span class="font-body-sm text-body-sm text-on-surface">21/12 18:05</span>
+</div>
+</div>
+</label>
+<!-- Linha 3 (desmarcada, com etiqueta de aviso âmbar "O do PS5 é mais novo") -->
+<label class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-lg bg-surface-container border border-outline-variant hover:border-outline cursor-pointer transition-colors duration-150">
+<div class="flex items-center gap-3 flex-wrap">
+<input class="w-4 h-4 rounded bg-surface-container-low border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0 cursor-pointer" type="checkbox"/>
+<span class="font-title-md text-title-md text-on-surface">Rumo ao norte</span>
+<span class="px-2.5 py-0.5 rounded-full bg-secondary/15 text-secondary font-label-sm text-label-sm border border-secondary/30">
+                  O do PS5 é mais novo
+                </span>
+</div>
+<div class="flex items-center gap-6 pl-7 sm:pl-0">
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">No PC</span>
+<span class="font-body-sm text-body-sm text-on-surface">18/12 09:00</span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">No PS5</span>
+<span class="font-body-sm text-body-sm text-on-surface">19/12 22:40</span>
+</div>
+</div>
+</label>
+<!-- Linha 4 (desabilitada/opacidade reduzida, checkbox desabilitado, etiqueta neutra "Não existe no PS5") -->
+<label class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-lg bg-surface-container border border-outline-variant opacity-50 cursor-not-allowed">
+<div class="flex items-center gap-3 flex-wrap">
+<input class="w-4 h-4 rounded bg-surface-container-low border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0 cursor-not-allowed" disabled="" type="checkbox"/>
+<span class="font-title-md text-title-md text-on-surface">Noite longa</span>
+<span class="px-2.5 py-0.5 rounded-full bg-surface-variant text-on-surface-variant font-label-sm text-label-sm border border-outline-variant">
+                  Não existe no PS5
+                </span>
+</div>
+<div class="flex items-center gap-6 pl-7 sm:pl-0">
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">No PC</span>
+<span class="font-body-sm text-body-sm text-on-surface">25/12 20:15</span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">No PS5</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">—</span>
+</div>
+</div>
+</label>
+</div>
+</section>
+<!-- 5. Rodapé -->
+<footer class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pt-2">
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            Seus saves do PC não são alterados.
+          </p>
+<button class="px-6 py-2.5 rounded-full bg-primary-container text-on-primary-fixed font-label-lg text-label-lg hover:bg-primary-fixed-dim transition-colors duration-150" type="button">
+            Gerar arquivos para o PS5
+          </button>
+</footer>
+</div>
+</main>
+</div>
+<script>
+    const directionBtns = document.querySelectorAll('.direction-btn');
+    const directionDesc = document.getElementById('direction-desc');
+
+    directionBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        directionBtns.forEach(b => {
+          b.setAttribute('aria-selected', 'false');
+          b.classList.remove('bg-primary-container', 'text-on-primary-fixed');
+          b.classList.add('text-on-surface-variant', 'hover:text-on-surface');
+        });
+        btn.setAttribute('aria-selected', 'true');
+        btn.classList.add('bg-primary-container', 'text-on-primary-fixed');
+        btn.classList.remove('text-on-surface-variant', 'hover:text-on-surface');
+
+        if (btn.dataset.direction === 'pc-to-ps5') {
+          directionDesc.textContent = 'Leve de volta ao PS5 o progresso que você fez no PC.';
+        } else {
+          directionDesc.textContent = 'Traga para o PC o progresso que você fez no PS5.';
+        }
+      });
+    });
+
+    const pcSaveCards = document.querySelectorAll('.pc-save-card');
+    pcSaveCards.forEach(card => {
+      card.addEventListener('click', () => {
+        pcSaveCards.forEach(c => {
+          c.classList.remove('border-primary-container');
+          c.classList.add('border-outline-variant', 'hover:border-outline');
+        });
+        card.classList.add('border-primary-container');
+        card.classList.remove('border-outline-variant', 'hover:border-outline');
+      });
+    });
+  </script>
+</body></html>
