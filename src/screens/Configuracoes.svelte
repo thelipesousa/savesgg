@@ -1,10 +1,10 @@
 <script lang="ts">
-  import AvisoNuvem from "../components/AvisoNuvem.svelte";
-  import ContasNuvem from "../components/ContasNuvem.svelte";
+  import CloudWarning from "../components/CloudWarning.svelte";
+  import CloudAccounts from "../components/CloudAccounts.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { api, errorMessage } from "../lib/api";
   import { formatBytes } from "../lib/format";
-  import type { AutoStatusView, Destination, IgnoredView, SettingsView, StatusNuvem } from "../lib/types";
+  import type { AutoStatusView, Destination, IgnoredView, SettingsView, CloudStatus } from "../lib/types";
   import { TEMAS, aplicarTema } from "../lib/tema";
 
   let settings = $state<SettingsView | null>(null);
@@ -12,15 +12,15 @@
   let erro = $state<string | null>(null);
 
   let descartados = $state<IgnoredView[]>([]);
-  let statusNuvem = $state<StatusNuvem[]>([]);
+  let cloudStatus = $state<CloudStatus[]>([]);
 
   $effect(() => {
     api
       .autoStatus()
-      .then((s) => (statusNuvem = s?.nuvem ?? []))
+      .then((s) => (cloudStatus = s?.cloud ?? []))
       .catch(() => {});
     const parar = listen<AutoStatusView>("status-automatico", (ev) => {
-      statusNuvem = ev.payload.nuvem ?? [];
+      cloudStatus = ev.payload.cloud ?? [];
     });
     return () => {
       parar.then((f) => f()).catch(() => {});
@@ -126,7 +126,7 @@
   <section class="cartao bloco">
     <h2>Contas na nuvem</h2>
     <p class="muted">Entre na sua conta e os backups sobem direto para o seu Google Drive, na pasta "SavesGG Backups".</p>
-    <ContasNuvem destinos={destinos} status={statusNuvem} onmudou={carregar} />
+    <CloudAccounts destinations={destinos} status={cloudStatus} onchanged={carregar} />
   </section>
 
   <section class="cartao bloco">
@@ -152,7 +152,7 @@
               {#if d.free_bytes !== null}{formatBytes(d.free_bytes)} livres{/if}
             </span>
           </label>
-          <AvisoNuvem destino={d} />
+          <CloudWarning destination={d} />
         </li>
       {/each}
       {#each ausentes as id (id)}

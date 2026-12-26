@@ -50,7 +50,8 @@ pub struct Config {
     /// Assistente da primeira execução concluído (ou pulado).
     pub wizard_done: bool,
     /// Contas de nuvem conectadas (sem tokens).
-    pub contas_nuvem: Vec<crate::nuvem::ContaNuvem>,
+    #[serde(rename = "contas_nuvem")]
+    pub cloud_accounts: Vec<crate::cloud::CloudAccount>,
 }
 
 impl Default for Config {
@@ -69,7 +70,7 @@ impl Default for Config {
             auto_paused: false,
             game_view: EXIBICOES[0].into(),
             wizard_done: false,
-            contas_nuvem: Vec::new(),
+            cloud_accounts: Vec::new(),
         }
     }
 }
@@ -254,7 +255,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let p = t.path().join("config.json");
         fs::write(&p, r#"{"version":1}"#).unwrap();
-        assert!(Config::load_or_default(&p).contas_nuvem.is_empty());
+        assert!(Config::load_or_default(&p).cloud_accounts.is_empty());
     }
 
     #[test]

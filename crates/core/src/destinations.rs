@@ -18,7 +18,7 @@ pub enum DestinationKind {
     DiscoRemovivel,
     PastaLocal,
     /// Conta de nuvem conectada pelo app; a `root` é a pasta local de preparação.
-    Nuvem(crate::nuvem::ProvedorNuvem),
+    Nuvem(crate::cloud::CloudProvider),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -103,15 +103,15 @@ pub fn marcar_clientes(dests: &mut [Destination], processos: &[String]) {
 }
 
 /// Destinos das contas de nuvem conectadas (`base` = `%LOCALAPPDATA%\SavesGG`).
-pub fn destinos_nuvem(contas: &[crate::nuvem::ContaNuvem], base: &Path) -> Vec<Destination> {
+pub fn destinos_nuvem(contas: &[crate::cloud::CloudAccount], base: &Path) -> Vec<Destination> {
     contas
         .iter()
         .map(|c| {
-            let id = c.destino_id();
-            let root = crate::nuvem::pasta_preparacao(base, &id);
+            let id = c.destination_id();
+            let root = crate::cloud::staging_folder(base, &id);
             Destination {
-                label: format!("{} ({})", c.provedor.nome(), c.email),
-                kind: DestinationKind::Nuvem(c.provedor),
+                label: format!("{} ({})", c.provider.name(), c.email),
+                kind: DestinationKind::Nuvem(c.provider),
                 available: true,
                 free_bytes: None,
                 has_backup: has_backup(&root),
@@ -245,7 +245,7 @@ pub fn list_destinations(cfg: &crate::config::Config) -> Vec<Destination> {
     }
     let mut out = build_destinations(&sync, &drives, &cfg.custom_folders);
     out.extend(destinos_nuvem(
-        &cfg.contas_nuvem,
+        &cfg.cloud_accounts,
         &crate::pastas::Pastas::atual().local,
     ));
     out
@@ -444,20 +444,20 @@ mod tests {
 
     #[test]
     fn conta_nuvem_vira_destino() {
-        use crate::nuvem::{ContaNuvem, ProvedorNuvem, pasta_preparacao};
+        use crate::cloud::{CloudAccount, CloudProvider, staging_folder};
         let t = tempfile::tempdir().unwrap();
-        let conta = ContaNuvem {
-            provedor: ProvedorNuvem::Gdrive,
+        let conta = CloudAccount {
+            provider: CloudProvider::Gdrive,
             id: "abc".into(),
             email: "ana@gmail.com".into(),
-            nome: "Ana".into(),
+            name: "Ana".into(),
         };
         let d = destinos_nuvem(std::slice::from_ref(&conta), t.path());
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].id, "nuvem:gdrive:abc");
         assert_eq!(d[0].label, "Google Drive (ana@gmail.com)");
-        assert_eq!(d[0].kind, DestinationKind::Nuvem(ProvedorNuvem::Gdrive));
-        assert_eq!(d[0].root, pasta_preparacao(t.path(), "nuvem:gdrive:abc"));
+        assert_eq!(d[0].kind, DestinationKind::Nuvem(CloudProvider::Gdrive));
+        assert_eq!(d[0].root, staging_folder(t.path(), "nuvem:gdrive:abc"));
         assert!(d[0].available);
         assert!(!d[0].has_backup);
         assert!(counts_as_off_pc(&d[0]));
@@ -465,7 +465,7 @@ mod tests {
 
     #[test]
     fn json_do_destino_nuvem() {
-        let v = serde_json::to_value(DestinationKind::Nuvem(crate::nuvem::ProvedorNuvem::Gdrive))
+        let v = serde_json::to_value(DestinationKind::Nuvem(crate::cloud::CloudProvider::Gdrive))
             .unwrap();
         assert_eq!(
             v,

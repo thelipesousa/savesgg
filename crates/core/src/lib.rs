@@ -1,13 +1,13 @@
 //! Motor do SavesGG: varredura, prioridade, backup e restauração de saves.
 
 pub mod backup;
+pub mod cloud;
 pub mod config;
 pub mod destinations;
 pub mod emulators;
 mod heuristics;
 pub mod legado;
 pub mod manifest;
-pub mod nuvem;
 pub mod pastas;
 pub mod paths;
 pub mod pending;

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cancel-cloud-login"
+description = "Enables the cancel_cloud_login command without any pre-configured scope."
+commands.allow = ["cancel_cloud_login"]
+
+[[permission]]
+identifier = "deny-cancel-cloud-login"
+description = "Denies the cancel_cloud_login command without any pre-configured scope."
+commands.deny = ["cancel_cloud_login"]

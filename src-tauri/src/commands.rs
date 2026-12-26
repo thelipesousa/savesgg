@@ -10,6 +10,7 @@ use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use savesgg_core::backup::{BackupOutcome, LibraryIndex, backup_game, load_meta};
+use savesgg_core::cloud::FsStaging;
 use savesgg_core::destinations::{
     Destination, DestinationKind, counts_as_off_pc, list_destinations,
 };
@@ -44,7 +45,7 @@ fn history(dests: &[Destination]) -> MultiHistory {
             .filter(|d| d.available && d.has_backup && counts_as_off_pc(d))
             .filter_map(|d| match d.kind {
                 // Na nuvem só conta a versão que já subiu.
-                DestinationKind::Nuvem(_) => Some(crate::nuvem::indice_enviado(&d.root)),
+                DestinationKind::Nuvem(_) => Some(crate::cloud::uploaded_index(&d.root)),
                 _ => LibraryIndex::load(&d.root).ok(),
             })
             .collect(),
@@ -413,7 +414,7 @@ pub async fn backup_now(
     let r =
         blocking(move || backup_blocking(&app2.state::<AppState>(), &game_ids, &destination_ids))
             .await;
-    app.state::<AppState>().enviador.avisar();
+    app.state::<AppState>().uploader.wake();
     r
 }
 
@@ -462,7 +463,7 @@ pub async fn copy_all_to(
         ))
     })
     .await;
-    app.state::<AppState>().enviador.avisar();
+    app.state::<AppState>().uploader.wake();
     r
 }
 
@@ -634,13 +635,18 @@ pub async fn apply_restore(
 ) -> Res<RestoreReport> {
     let root = destination_root(&state, &destination_id)?;
     let lock = state.locks.lock(&destination_id);
-    let conta = crate::nuvem::conta_do_destino(&state.config(), &destination_id);
+    let conta = crate::cloud::account_for(&state.config(), &destination_id);
     blocking(move || {
         let _trava = lock.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(c) = &conta {
-            let p = crate::nuvem::provedor_de(c).map_err(|e| e.to_string())?;
-            savesgg_core::nuvem::sync::garantir_zip(&root, p.as_ref(), &game_id, &stem)
-                .map_err(|e| e.to_string())?;
+            let p = crate::cloud::storage_for(c).map_err(|e| e.to_string())?;
+            savesgg_core::cloud::sync::ensure_zip(
+                &FsStaging::new(&root),
+                p.as_ref(),
+                &game_id,
+                &stem,
+            )
+            .map_err(|e| e.to_string())?;
         }
         let installed = detect_all();
         let ctx = current_ctx(&installed);
@@ -685,10 +691,10 @@ pub async fn restore_many(
 ) -> Res<Vec<LoteItemView>> {
     let root = destination_root(&state, &destination_id)?;
     let lock = state.locks.lock(&destination_id);
-    let conta = crate::nuvem::conta_do_destino(&state.config(), &destination_id);
+    let conta = crate::cloud::account_for(&state.config(), &destination_id);
     blocking(move || {
         let provedor = match &conta {
-            Some(c) => Some(crate::nuvem::provedor_de(c).map_err(|e| e.to_string())?),
+            Some(c) => Some(crate::cloud::storage_for(c).map_err(|e| e.to_string())?),
             None => None,
         };
         // Detecção e leitura do índice fora da trava; a trava é pega jogo a jogo, para o
@@ -722,10 +728,13 @@ pub async fn restore_many(
                     .get(&id)
                     .and_then(|v| savesgg_core::backup::latest_restorable(v));
                 let baixou = match (&provedor, versao) {
-                    (Some(p), Some(r)) => {
-                        savesgg_core::nuvem::sync::garantir_zip(&root, p.as_ref(), &id, &r.stem)
-                            .map_err(|e| e.to_string())
-                    }
+                    (Some(p), Some(r)) => savesgg_core::cloud::sync::ensure_zip(
+                        &FsStaging::new(&root),
+                        p.as_ref(),
+                        &id,
+                        &r.stem,
+                    )
+                    .map_err(|e| e.to_string()),
                     _ => Ok(()),
                 };
                 match baixou {
@@ -747,111 +756,6 @@ pub async fn restore_many(
         Ok(out)
     })
     .await
-}
-
-#[derive(Debug, Serialize)]
-pub struct NuvemDisponivel {
-    pub gdrive: bool,
-}
-
-/// Quais logins na nuvem este build tem (os ids do cadastro vêm no build).
-#[tauri::command]
-pub fn login_nuvem_disponivel() -> NuvemDisponivel {
-    NuvemDisponivel {
-        gdrive: crate::oauth::cliente(savesgg_core::nuvem::ProvedorNuvem::Gdrive).is_some(),
-    }
-}
-
-/// Baixa a lista de versões da nuvem para a preparação de uma conta.
-fn atualizar_conta(state: &AppState, conta: &savesgg_core::nuvem::ContaNuvem) -> Res<usize> {
-    let lock = state.locks.lock(&conta.destino_id());
-    let _trava = lock.lock().unwrap_or_else(|e| e.into_inner());
-    let prep = crate::nuvem::preparacao(conta);
-    std::fs::create_dir_all(&prep).map_err(|e| e.to_string())?;
-    let p = crate::nuvem::provedor_de(conta).map_err(|e| e.to_string())?;
-    savesgg_core::nuvem::sync::atualizar_da_nuvem(&prep, p.as_ref()).map_err(|e| e.to_string())
-}
-
-/// Entra numa conta de nuvem pelo navegador. A conta vira destino (também do backup
-/// automático) e as versões que já estão lá aparecem para restaurar.
-#[tauri::command]
-pub async fn entrar_nuvem(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    provedor: savesgg_core::nuvem::ProvedorNuvem,
-) -> Res<Destination> {
-    let conta =
-        blocking(move || crate::oauth::entrar(provedor, crate::oauth::abrir_navegador)).await?;
-    let id = conta.destino_id();
-    state.update_config(|c| {
-        c.contas_nuvem.retain(|x| x.destino_id() != id);
-        c.contas_nuvem.push(conta.clone());
-        if !c.auto_destinations.contains(&id) {
-            c.auto_destinations.push(id.clone());
-        }
-    })?;
-    let app2 = app.clone();
-    let c2 = conta.clone();
-    // A conta já está salva: se a primeira leitura da nuvem falhar (internet caiu),
-    // o login vale mesmo assim e a tela Restaurar tenta de novo ao abrir.
-    if let Err(e) = blocking(move || atualizar_conta(&app2.state::<AppState>(), &c2)).await {
-        log::warn!("nuvem: conta conectada, mas a leitura da nuvem falhou: {e}");
-    }
-    state.enviador.avisar();
-    savesgg_core::destinations::destinos_nuvem(
-        std::slice::from_ref(&conta),
-        &crate::nuvem::base_local(),
-    )
-    .into_iter()
-    .next()
-    .ok_or_else(|| "conta conectada, mas não apareceu como destino".to_string())
-}
-
-/// Para de esperar o login em andamento (a pessoa desistiu no navegador).
-#[tauri::command]
-pub fn cancelar_login() {
-    crate::oauth::CANCELAR_LOGIN.store(true, std::sync::atomic::Ordering::SeqCst);
-}
-
-/// Sai de uma conta: apaga o login guardado e a pasta local. Os backups na nuvem ficam.
-#[tauri::command]
-pub async fn sair_nuvem(state: State<'_, AppState>, destination_id: String) -> Res<()> {
-    let conta = crate::nuvem::conta_do_destino(&state.config(), &destination_id)
-        .ok_or_else(|| "conta não encontrada".to_string())?;
-    crate::oauth::sair(&destination_id);
-    state.update_config(|c| {
-        c.contas_nuvem.retain(|x| x.destino_id() != destination_id);
-        c.auto_destinations.retain(|x| x != &destination_id);
-    })?;
-    let lock = state.locks.lock(&destination_id);
-    let prep = crate::nuvem::preparacao(&conta);
-    blocking(move || {
-        let _trava = lock.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = std::fs::remove_dir_all(&prep);
-        Ok(())
-    })
-    .await?;
-    state.enviador.avisar();
-    log::info!("nuvem: conta desconectada");
-    Ok(())
-}
-
-/// Pede uma passada de envio agora.
-#[tauri::command]
-pub fn enviar_agora(state: State<'_, AppState>) {
-    state.enviador.avisar();
-}
-
-/// Baixa da nuvem a lista de versões (antes de restaurar). Devolve quantas chegaram.
-#[tauri::command]
-pub async fn atualizar_da_nuvem_cmd(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    destination_id: String,
-) -> Res<usize> {
-    let conta = crate::nuvem::conta_do_destino(&state.config(), &destination_id)
-        .ok_or_else(|| "conta não encontrada".to_string())?;
-    blocking(move || atualizar_conta(&app.state::<AppState>(), &conta)).await
 }
 
 /// Acrescenta um jogo manual, recusando nome que gera o mesmo id de outro.
