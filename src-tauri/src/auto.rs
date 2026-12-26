@@ -139,22 +139,22 @@ pub fn execute_due(
             let lock = locks.lock(&d.id);
             let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
             cleanup_temp(&d.root);
-            if matches!(d.kind, DestinationKind::PastaSincronizada(_)) {
+            if matches!(d.kind, DestinationKind::SyncedFolder(_)) {
                 let _ = std::fs::create_dir_all(&d.root);
             }
             let res = backup_game(g, &scan.ctx, &d.root, cfg.keep_for(&g.id), now);
             drop(_g);
             out.push(match res {
-                Ok(BackupOutcome::Criado(_)) => AutoOutcome::Copiado {
+                Ok(BackupOutcome::Created(_)) => AutoOutcome::Copiado {
                     game_id: g.id.clone(),
                     destination_id: d.id.clone(),
                 },
-                Ok(BackupOutcome::SemMudanca) => AutoOutcome::SemMudanca {
+                Ok(BackupOutcome::Unchanged) => AutoOutcome::SemMudanca {
                     game_id: g.id.clone(),
                     destination_id: d.id.clone(),
                 },
                 // Destino sumiu no meio (pendrive arrancado): vai para a fila.
-                Err(CoreError::DestinoIndisponivel(_)) => {
+                Err(CoreError::DestinationUnavailable(_)) => {
                     to_pending(g, scan, cfg, &d.id, pending_base, locks, now)
                 }
                 Err(CoreError::Io(_)) if !d.root.is_dir() => {
@@ -162,9 +162,7 @@ pub fn execute_due(
                 }
                 // O problema é na origem (save em uso, sumiu, mudando): tenta de novo.
                 Err(
-                    e @ (CoreError::Io(_)
-                    | CoreError::ArquivoTravado(_)
-                    | CoreError::ArquivoMudou(_)),
+                    e @ (CoreError::Io(_) | CoreError::FileLocked(_) | CoreError::FileChanged(_)),
                 ) => AutoOutcome::Erro {
                     game_id: g.id.clone(),
                     message: e.to_string(),
@@ -202,7 +200,7 @@ pub fn flush_all(
         let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
         let plock = locks.lock(&format!("pendente:{}", d.id));
         let _p = plock.lock().unwrap_or_else(|e| e.into_inner());
-        if matches!(d.kind, DestinationKind::PastaSincronizada(_)) {
+        if matches!(d.kind, DestinationKind::SyncedFolder(_)) {
             let _ = std::fs::create_dir_all(&d.root);
         }
         if let Ok(n) = flush_pending(&pr, &d.root) {
@@ -243,7 +241,7 @@ pub fn clear_protected(
                 &d.id == destination_id
                         && savesgg_core::destinations::counts_as_off_pc(d)
                         // na nuvem, só protege depois de subir (ver history/indice_enviado)
-                        && !matches!(d.kind, DestinationKind::Nuvem(_))
+                        && !matches!(d.kind, DestinationKind::Cloud(_))
             })
         {
             at_risk.remove(game_id);

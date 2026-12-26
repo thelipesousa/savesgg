@@ -22,7 +22,7 @@ pub enum Protection {
     NuvemDaLoja(Store),
     /// O manifesto diz que o jogo tem nuvem, mas em outra loja (ou sem loja).
     NuvemNaoConfirmada,
-    PastaSincronizada(SyncProvider),
+    SyncedFolder(SyncProvider),
     BackupDoApp(DateTime<Utc>),
 }
 
@@ -76,7 +76,7 @@ pub fn assess(
             .iter()
             .find(|sr| game.save_roots.iter().all(|r| inside(r, &sr.path)))
     {
-        protections.push(Protection::PastaSincronizada(sr.provider));
+        protections.push(Protection::SyncedFolder(sr.provider));
         baixa = true;
     }
     if let Some(last) = history.last_backup(&game.id) {
@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(a.priority, Priority::Baixa);
         assert_eq!(
             a.protections,
-            vec![Protection::PastaSincronizada(SyncProvider::OneDrive)]
+            vec![Protection::SyncedFolder(SyncProvider::OneDrive)]
         );
     }
 

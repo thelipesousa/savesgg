@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 
 use chrono::Utc;
+use savesgg_core::CoreError;
 use savesgg_core::backup::{BackupOutcome, backup_game};
 use savesgg_core::paths::{GameVars, PathContext};
 use savesgg_core::restore::{apply_restore, plan_restore};
@@ -43,8 +44,16 @@ fn backup_e_restauracao_com_saves_reais() {
     };
 
     for g in &result.games {
-        let out = backup_game(g, &ctx, &dest, 10, Utc::now()).unwrap();
-        let BackupOutcome::Criado(r) = out else {
+        let out = match backup_game(g, &ctx, &dest, 10, Utc::now()) {
+            Ok(out) => out,
+            // Programa aberto agora: recusar é o certo, e não há o que comparar.
+            Err(CoreError::FileLocked(p)) => {
+                eprintln!("{} | em uso, pulado: {p:?}", g.name);
+                continue;
+            }
+            Err(e) => panic!("{}: {e}", g.name),
+        };
+        let BackupOutcome::Created(r) = out else {
             panic!("{}: esperava versão nova", g.name)
         };
         let plan = plan_restore(&dest, &g.id, &r.stem, &novo, &GameVars::default()).unwrap();

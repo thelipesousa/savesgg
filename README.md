@@ -112,11 +112,12 @@ O projeto está migrando aos poucos para Clean Architecture, com nomes em inglê
 |---|---|---|
 | Conversor do GTA 6 | `crates/gta6-save` | sim |
 | Contas de nuvem | `crates/core/src/cloud` e `src-tauri/src/cloud` | sim |
-| Backup, restauração e busca de jogos | `crates/core/src` | ainda não |
+| Backup, restauração e destinos | `crates/core/src/backup` e `crates/core/src/destinations` | sim |
+| Busca de jogos | `crates/core/src` | ainda não |
 | Comandos e bandeja | `src-tauri/src` | ainda não |
 | Telas | `src` | nomes ainda misturados |
 
-O que já está gravado no PC das pessoas não muda de nome (pastas `dados` e `nuvem`, `estado.json`, `biblioteca.json`, campos da configuração). Os testes em `crates/core/tests/cloud_compat.rs` travam esses formatos na parte da nuvem.
+O que já está gravado no PC das pessoas não muda de nome (pastas `dados` e `nuvem`, `estado.json`, `biblioteca.json`, campos da configuração). Os testes `cloud_compat.rs` e `backup_compat.rs`, em `crates/core/tests`, travam esses formatos.
 
 ## Backup automático
 

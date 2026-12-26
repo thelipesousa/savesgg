@@ -2,21 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SyncProvider {
-    OneDrive,
-    GoogleDrive,
-    Dropbox,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SyncRoot {
-    pub provider: SyncProvider,
-    pub path: PathBuf,
-}
+pub use crate::destinations::domain::{SyncProvider, SyncRoot};
 
 /// Lê o `info.json` do Dropbox (contas pessoal e empresarial).
 pub fn dropbox_from_info(info: &Path) -> Vec<SyncRoot> {
@@ -95,7 +81,7 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn dropbox_le_info_json() {
+    fn dropbox_reads_info_json() {
         let t = tempfile::tempdir().unwrap();
         let info = t.path().join("info.json");
         fs::write(
@@ -120,17 +106,17 @@ mod tests {
     }
 
     #[test]
-    fn dropbox_sem_arquivo_vazio() {
+    fn dropbox_without_file_is_empty() {
         assert!(dropbox_from_info(std::path::Path::new("Z:/nada/info.json")).is_empty());
     }
 }
 
 #[cfg(all(test, windows))]
-mod pc_real {
+mod real_pc {
     /// `cargo test -- --ignored detecta_sync_real --nocapture`
     #[test]
     #[ignore]
-    fn detecta_sync_real() {
+    fn detects_real_sync_folders() {
         eprintln!("{:?}", super::detect_sync_roots());
     }
 }

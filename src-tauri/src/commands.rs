@@ -16,7 +16,7 @@ use savesgg_core::destinations::{
 };
 use savesgg_core::protection::{BackupHistory, assess, sort_for_display};
 use savesgg_core::restore::{
-    LoteResultado, RestorePlan, RestoreReport, apply_restore as core_apply,
+    BatchResult, RestorePlan, RestoreReport, apply_restore as core_apply,
     plan_restore as core_plan, resolve_overrides, restore_latest, vars_for,
 };
 use savesgg_core::scan::{ScanOptions, find_emulator_roots, scan as core_scan};
@@ -45,7 +45,7 @@ fn history(dests: &[Destination]) -> MultiHistory {
             .filter(|d| d.available && d.has_backup && counts_as_off_pc(d))
             .filter_map(|d| match d.kind {
                 // Na nuvem só conta a versão que já subiu.
-                DestinationKind::Nuvem(_) => Some(crate::cloud::uploaded_index(&d.root)),
+                DestinationKind::Cloud(_) => Some(crate::cloud::uploaded_index(&d.root)),
                 _ => LibraryIndex::load(&d.root).ok(),
             })
             .collect(),
@@ -228,7 +228,7 @@ pub async fn list_destinations_cmd(state: State<'_, AppState>) -> Res<Vec<Destin
     let cfg = state.config();
     blocking(move || {
         let mut d = list_destinations(&cfg);
-        savesgg_core::destinations::marcar_clientes(&mut d, &nomes_de_processos());
+        savesgg_core::destinations::mark_running_clients(&mut d, &nomes_de_processos());
         Ok(d)
     })
     .await
@@ -298,12 +298,12 @@ pub async fn open_backup_folder(
     Ok(Some(Destination {
         id: id_pasta_aberta(&root),
         label: "Pasta escolhida".into(),
-        kind: savesgg_core::destinations::DestinationKind::PastaLocal,
+        kind: savesgg_core::destinations::DestinationKind::LocalFolder,
         root,
         available: true,
         free_bytes: None,
         has_backup: true,
-        cliente_ativo: None,
+        client_running: None,
     }))
 }
 
@@ -368,7 +368,7 @@ pub fn backup_blocking(
     let dests = find_destinations(&cfg, destination_ids);
     let mut out = Vec::new();
     for d in &dests {
-        if matches!(d.kind, DestinationKind::PastaSincronizada(_))
+        if matches!(d.kind, DestinationKind::SyncedFolder(_))
             && d.available
             && let Err(e) = std::fs::create_dir_all(&d.root)
         {
@@ -389,8 +389,8 @@ pub fn backup_blocking(
             let g = savesgg_core::scan::refresh_files(g);
             let r = backup_game(&g, &data.ctx, &d.root, cfg.keep_for(id), Utc::now());
             let (status, message) = match r {
-                Ok(BackupOutcome::Criado(_)) => ("criado", None),
-                Ok(BackupOutcome::SemMudanca) => ("sem_mudanca", None),
+                Ok(BackupOutcome::Created(_)) => ("criado", None),
+                Ok(BackupOutcome::Unchanged) => ("sem_mudanca", None),
                 Err(e) => ("erro", Some(e.to_string())),
             };
             out.push(BackupResultView {
@@ -588,7 +588,7 @@ pub async fn list_snapshots(
                         created: r.created.to_rfc3339(),
                         pinned: r.pinned,
                         total_bytes: r.total_bytes,
-                        seguranca: r.seguranca,
+                        seguranca: r.safety,
                     })
                     .collect();
                 snapshots.sort_by(|a, b| b.created.cmp(&a.created));
@@ -671,7 +671,7 @@ pub async fn apply_restore(
 pub struct LoteItemView {
     pub game_id: String,
     pub game_name: String,
-    pub resultado: LoteResultado,
+    pub resultado: BatchResult,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -739,11 +739,11 @@ pub async fn restore_many(
                 };
                 match baixou {
                     Ok(()) => restore_latest(&root, &id, &ctx, &installed, Utc::now()),
-                    Err(mensagem) => LoteResultado::Erro { mensagem },
+                    Err(mensagem) => BatchResult::Error { message: mensagem },
                 }
             } else {
-                LoteResultado::Erro {
-                    mensagem: "jogo não encontrado neste backup".into(),
+                BatchResult::Error {
+                    message: "jogo não encontrado neste backup".into(),
                 }
             };
             log::info!("restauração em lote: {id} → {resultado:?}");

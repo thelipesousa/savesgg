@@ -60,7 +60,7 @@ pub async fn cloud_sign_in(
         log::warn!("nuvem: conta conectada, mas a leitura da nuvem falhou: {e}");
     }
     state.uploader.wake();
-    savesgg_core::destinations::destinos_nuvem(std::slice::from_ref(&account), &local_base())
+    savesgg_core::destinations::cloud_destinations(std::slice::from_ref(&account), &local_base())
         .into_iter()
         .next()
         .ok_or_else(|| "conta conectada, mas não apareceu como destino".to_string())

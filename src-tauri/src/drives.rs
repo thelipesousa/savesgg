@@ -25,7 +25,7 @@ impl DriveWatcher {
     pub fn update(&mut self, all: &[Destination]) -> Vec<DriveEvent> {
         let now: Vec<&Destination> = all
             .iter()
-            .filter(|d| d.kind == DestinationKind::DiscoRemovivel && d.available)
+            .filter(|d| d.kind == DestinationKind::RemovableDrive && d.available)
             .collect();
         let ids: BTreeSet<String> = now.iter().map(|d| d.id.clone()).collect();
         let Some(known) = self.known.replace(ids.clone()) else {
@@ -72,7 +72,7 @@ pub fn poll(app: &AppHandle, dests: &[Destination]) {
     // plugados quando o app abriu (esses não geram aviso).
     let plugged: Vec<Destination> = dests
         .iter()
-        .filter(|d| d.kind == DestinationKind::DiscoRemovivel && d.available)
+        .filter(|d| d.kind == DestinationKind::RemovableDrive && d.available)
         .cloned()
         .collect();
     let changed = {
@@ -113,12 +113,12 @@ mod tests {
         Destination {
             id: id.into(),
             label: format!("PEN ({id})"),
-            kind: DestinationKind::DiscoRemovivel,
+            kind: DestinationKind::RemovableDrive,
             root: PathBuf::from("E:/"),
             available: true,
             free_bytes: None,
             has_backup: false,
-            cliente_ativo: None,
+            client_running: None,
         }
     }
 
@@ -147,7 +147,7 @@ mod tests {
         let mut w = DriveWatcher::default();
         w.update(&[]);
         let mut nuvem = disco("sync:x");
-        nuvem.kind = DestinationKind::PastaLocal;
+        nuvem.kind = DestinationKind::LocalFolder;
         assert!(w.update(&[nuvem]).is_empty());
     }
 
