@@ -199,6 +199,10 @@ O recurso não é oficial nem tem ligação com Rockstar Games, Take-Two, Sony o
 
 Commits no padrão [Conventional Commits](https://www.conventionalcommits.org/pt-br/) (`feat`, `fix`, `docs`…), em português. PRs vão para a `dev`; lançamento é PR `dev` → `main`.
 
+## Licença
+
+O SavesGG usa a [GPL-3.0](LICENSE) a partir da 0.4.0. Quem recebe o programa pode pedir o código, e quem distribuir uma versão modificada precisa usar a mesma licença. As versões até a 0.3.2 continuam em MIT.
+
 ## Créditos
 
 Locais de saves baseados no [ludusavi-manifest](https://github.com/mtkennerly/ludusavi-manifest) (dados da PCGamingWiki).
