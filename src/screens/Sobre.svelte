@@ -46,7 +46,11 @@
   </p>
   <p class="muted">
     Locais de saves baseados no <strong>ludusavi-manifest</strong> (licença MIT), com dados da
-    <strong>PCGamingWiki</strong>. Obrigado a esses projetos.
+    <strong>PCGamingWiki</strong>. O conversor de saves do GTA 6 usa o que aprendemos com o
+    <strong>gta6-save-to-anything</strong>, de Noamb15 (licença MIT). Obrigado a esses projetos.
+  </p>
+  <p class="muted">
+    O SavesGG não é um produto oficial nem tem ligação com Rockstar Games, Take-Two, Sony ou Microsoft.
   </p>
   <div class="acoes">
     <button type="button" class="botao-secundario" onclick={procurar} disabled={procurando}>

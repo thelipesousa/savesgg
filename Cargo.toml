@@ -1,11 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "src-tauri"]
+members = ["crates/core", "crates/gta6-save", "src-tauri"]
 
 [workspace.package]
 edition = "2024"
 version = "0.3.2"
-license = "MIT"
+license = "GPL-3.0-only"
 
 [profile.release]
 codegen-units = 1

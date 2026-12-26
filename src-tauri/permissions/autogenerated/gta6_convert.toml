@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-gta6-convert"
+description = "Enables the gta6_convert command without any pre-configured scope."
+commands.allow = ["gta6_convert"]
+
+[[permission]]
+identifier = "deny-gta6-convert"
+description = "Denies the gta6_convert command without any pre-configured scope."
+commands.deny = ["gta6_convert"]

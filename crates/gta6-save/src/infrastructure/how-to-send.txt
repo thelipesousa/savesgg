@@ -1,0 +1,26 @@
+COMO ENVIAR ESTES SAVES AO PS5
+==============================
+
+Cada zip desta pasta é um save do GTA 6 convertido do PC para o PS5.
+Eles ainda não estão no console: faltam os passos abaixo.
+
+ANTES DE COMEÇAR
+- Guarde em dois lugares o zip e os arquivos originais do seu PS5.
+- Atualize o GTA 6 no PS5.
+- Comece por UM save só, de preferência o menos importante.
+
+PASSOS
+1. No garlicsaves.com, abra a página de criptografar (Encrypt) e escolha o
+   perfil da MESMA conta do PS5 de onde veio o seu save. Os arquivos passam
+   pelo serviço deles.
+2. Envie um zip desta pasta e baixe o save criptografado.
+3. Envie o resultado ao PS5 com o GarlicTransfer, seguindo os avisos dele.
+   Atenção: o envio comum pede para apagar antes, no console, o save que será
+   trocado. Só apague com a cópia guardada.
+4. Abra o jogo, carregue o save e confira o progresso.
+5. Deu certo? Repita com os outros.
+
+Se algo falhar, volte o save original do PS5 pelo mesmo caminho.
+
+Feito pelo SavesGG. Não é um produto oficial nem tem ligação com Rockstar
+Games, Take-Two, Sony ou Microsoft.

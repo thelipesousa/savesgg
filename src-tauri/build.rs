@@ -38,6 +38,17 @@ fn main() {
         "cancelar_login",
         "enviar_agora",
         "atualizar_da_nuvem_cmd",
+        "gta6_status",
+        "gta6_pick_source",
+        "gta6_inspect",
+        "gta6_pick_keys",
+        "gta6_forget_keys",
+        "gta6_pick_target_folder",
+        "gta6_convert",
+        "gta6_export_preview",
+        "gta6_export",
+        "gta6_undo_preview",
+        "gta6_undo",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

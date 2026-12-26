@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-gta6-forget-keys"
+description = "Enables the gta6_forget_keys command without any pre-configured scope."
+commands.allow = ["gta6_forget_keys"]
+
+[[permission]]
+identifier = "deny-gta6-forget-keys"
+description = "Denies the gta6_forget_keys command without any pre-configured scope."
+commands.deny = ["gta6_forget_keys"]

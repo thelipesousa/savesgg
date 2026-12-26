@@ -1,6 +1,7 @@
 mod auto;
 mod commands;
 mod drives;
+mod gta6;
 mod manifest_source;
 mod nuvem;
 mod oauth;
@@ -79,6 +80,9 @@ pub fn run() {
                 }
             );
             app.manage(state::AppState::new(bundled));
+            app.manage(gta6::Gta6State::new(
+                savesgg_core::pastas::Pastas::atual().local.join("gta6"),
+            ));
             sync_autostart(app.handle());
             tray::build(app.handle())?;
             if !std::env::args().any(|a| a == "--minimizado") {
@@ -126,6 +130,17 @@ pub fn run() {
             commands::cancelar_login,
             commands::enviar_agora,
             commands::atualizar_da_nuvem_cmd,
+            gta6::gta6_status,
+            gta6::gta6_pick_source,
+            gta6::gta6_inspect,
+            gta6::gta6_pick_keys,
+            gta6::gta6_forget_keys,
+            gta6::gta6_pick_target_folder,
+            gta6::gta6_convert,
+            gta6::gta6_export_preview,
+            gta6::gta6_export,
+            gta6::gta6_undo_preview,
+            gta6::gta6_undo,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o SavesGG");

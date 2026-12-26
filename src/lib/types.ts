@@ -129,3 +129,79 @@ export interface IgnoredView {
   id: string;
   name: string;
 }
+
+/** Conversor do GTA 6: programas do PC que recebem o save. */
+export type Gta6Target = "vodka" | "victory";
+
+export interface Gta6SaveView {
+  /** SARC0000 */
+  slot: string;
+  title: string;
+  /** ISO */
+  saved_at: string;
+  autosave: boolean;
+  /** Já existe um save neste espaço no PC: será substituído. */
+  replaces: boolean;
+  /** Não passou na conferência: não dá para converter. */
+  damaged: boolean;
+}
+
+export interface Gta6Inspection {
+  /** Só o nome do arquivo ou da pasta escolhida. */
+  source_name: string;
+  saves: Gta6SaveView[];
+  /** Avisos prontos para mostrar, em português. */
+  notes: string[];
+}
+
+export interface Gta6TargetView {
+  target: Gta6Target;
+  /** Pasta de saves achada ou escolhida; null se não achou. */
+  folder: string | null;
+}
+
+export interface Gta6ConversionView {
+  id: string;
+  created_at: string;
+  target: Gta6Target;
+  slots: string[];
+}
+
+export interface Gta6Status {
+  keys_ready: boolean;
+  targets: Gta6TargetView[];
+  /** Conversões que ainda dá para desfazer, mais nova primeiro. */
+  conversions: Gta6ConversionView[];
+}
+
+export interface Gta6Result {
+  converted: string[];
+  /** Victory: nome do zip gerado. VODKA: null (já está na pasta do jogo). */
+  zip_name: string | null;
+}
+
+export type Gta6ExportStatus = "ready" | "older_than_ps5" | "not_on_ps5" | "damaged";
+
+/** Um save do PC comparado com o do PS5. */
+export interface Gta6ExportRow {
+  slot: string;
+  /** Vazio quando o save está danificado. */
+  title: string;
+  saved_at: string | null;
+  ps5_saved_at: string | null;
+  autosave: boolean;
+  status: Gta6ExportStatus;
+}
+
+export interface Gta6ExportResult {
+  /** Pasta criada com os zips e as instruções. */
+  folder: string;
+  files: string[];
+}
+
+export interface Gta6UndoPreview {
+  /** Saves alterados depois da conversão (o progresso novo sai do jogo). */
+  changed: string[];
+  /** Saves que não existiam antes e serão retirados. */
+  removed: string[];
+}
