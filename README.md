@@ -119,6 +119,16 @@ O projeto está migrando aos poucos para Clean Architecture, com nomes em inglê
 
 O que já está gravado no PC das pessoas não muda de nome (pastas `dados` e `nuvem`, `estado.json`, `biblioteca.json`, campos da configuração). Os testes `cloud_compat.rs` e `backup_compat.rs`, em `crates/core/tests`, travam esses formatos.
 
+## Testes no app aberto
+
+Além dos testes automáticos, `tests/e2e` abre um SavesGG portable de verdade e usa os botões, com jogo, backup e VODKA de mentira em `target/e2e`. Rodam só no Windows, com o SavesGG fechado:
+
+```powershell
+$env:E2E_APP = "<pasta do portable extraído>"; node tests/e2e/backup.mjs
+```
+
+O `convert.mjs` também precisa de um save real (`GTA6_SAVE`), do arquivo de chaves (`GTA6_KEYS`) e de uma conversão de referência (`GTA6_EXPECTED`), que nunca entram no projeto. Para cruzar backups entre duas versões do app, veja `crates/core/tests/real_backups.rs`.
+
 ## Backup automático
 
 - **Quando copia:** 10 s depois de você fechar o jogo (mesmo se ele travar) ou, para jogos sem executável conhecido, 2 min depois de a pasta do save parar de mudar. Com o jogo aberto, nada é copiado: a cópia espera o fechamento para não pesar e não pegar arquivo pela metade.
