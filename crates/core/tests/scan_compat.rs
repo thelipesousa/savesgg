@@ -29,14 +29,14 @@ fn store_and_source_names_do_not_change() {
         let store: Store = serde_json::from_value(json!(name)).unwrap();
         assert_eq!(serde_json::to_value(store).unwrap(), json!(name));
     }
-    for name in ["manifesto", "emulador", "heuristica", "manual"] {
+    for name in ["manifest", "emulator", "heuristic", "manual"] {
         let source: Source = serde_json::from_value(json!(name)).unwrap();
         assert_eq!(serde_json::to_value(source).unwrap(), json!(name));
     }
     let priorities = [Priority::High, Priority::Medium, Priority::Low];
     assert_eq!(
         serde_json::to_value(priorities).unwrap(),
-        json!(["alta", "media", "baixa"])
+        json!(["high", "medium", "low"])
     );
 }
 
@@ -97,11 +97,11 @@ fn every_kind_of_game_is_found_with_the_same_id_store_and_source() {
     assert_eq!(
         rows,
         [
-            json!(["forza", "xbox", "heuristica", 1]),
-            json!(["hades-ii", "sem_loja", "manifesto", 1]),
-            json!(["jogoindie", "sem_loja", "heuristica", 1]),
+            json!(["forza", "xbox", "heuristic", 1]),
+            json!(["hades-ii", "sem_loja", "manifest", 1]),
+            json!(["jogoindie", "sem_loja", "heuristic", 1]),
             json!(["meu", "sem_loja", "manual", 1]),
-            json!(["pcsx2", "emulador", "emulador", 1]),
+            json!(["pcsx2", "emulador", "emulator", 1]),
         ]
     );
 }

@@ -142,7 +142,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             v,
-            serde_json::json!({"tipo": "nuvem", "provedor": "gdrive"})
+            serde_json::json!({"type": "cloud", "provider": "gdrive"})
         );
     }
 

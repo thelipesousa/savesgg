@@ -102,11 +102,11 @@ npm run tauri dev                   # abre o app em modo de desenvolvimento
 
 Testes: `cargo test --workspace` (motor e comandos) e `npm run test -- --run` (interface).
 Testes com os dados reais do seu PC (não alteram os saves): veja os comandos `--ignored` nos arquivos
-`crates/core/src/scan.rs` e `crates/core/tests/ponta_a_ponta_real.rs`.
+`crates/core/src/scan/tests.rs` e `crates/core/tests/ponta_a_ponta_real.rs`.
 
 ## Estrutura do código
 
-O projeto está migrando aos poucos para Clean Architecture, com nomes em inglês no código e textos em português (issue #53). As dependências só apontam para dentro: `domain` (regras puras) ← `application` (casos de uso e portas) ← `infrastructure` (disco, internet) ← app e telas.
+O projeto segue Clean Architecture, com nomes em inglês no código e textos em português. As dependências só apontam para dentro: `domain` (regras puras) ← `application` (casos de uso e portas) ← `infrastructure` (disco, internet) ← app e telas.
 
 | Parte | Onde | Em camadas |
 |---|---|---|
@@ -116,7 +116,7 @@ O projeto está migrando aos poucos para Clean Architecture, com nomes em inglê
 | Busca de jogos | `crates/core/src/scan` | sim |
 | Backup automático e configuração | `crates/core/src/automatic`, `crates/core/src/config` e `crates/core/src/watch` | sim |
 | Comandos e bandeja | `src-tauri/src` (um arquivo por assunto em `commands`) | sim: só ligam as telas ao motor |
-| Telas | `src` | nomes ainda misturados |
+| Telas | `src` (`screens`, `components`, `lib` e `theme`) | não se aplica: só mostram dados e chamam os comandos por `lib/api.ts` |
 
 O que já está gravado no PC das pessoas não muda de nome (pastas `dados` e `nuvem`, `estado.json`, `biblioteca.json`, campos da configuração). Os testes `cloud_compat.rs`, `backup_compat.rs` e `scan_compat.rs`, em `crates/core/tests`, e `src-tauri/src/json_compat.rs` travam esses formatos.
 

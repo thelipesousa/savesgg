@@ -71,7 +71,7 @@ pub fn clear_protected(at_risk: &mut BTreeSet<String>, out: &[AutoOutcome], dest
             && dests.iter().any(|d| {
                 &d.id == destination_id
                         && counts_as_off_pc(d)
-                        // na nuvem, só protege depois de subir (ver history/indice_enviado)
+                        // na nuvem, só protege depois de subir (ver uploaded_index)
                         && !matches!(d.kind, DestinationKind::Cloud(_))
             })
         {

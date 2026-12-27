@@ -41,7 +41,7 @@ pub fn publish(app: &AppHandle, f: impl FnOnce(&mut AutoStatusView)) {
         }
         s.clone()
     };
-    let _ = app.emit("status-automatico", &snapshot);
+    let _ = app.emit("auto-status", &snapshot);
     crate::on_status_changed(app, &snapshot);
 }
 

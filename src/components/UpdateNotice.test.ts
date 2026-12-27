@@ -1,49 +1,49 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { beforeEach, expect, test, vi } from "vitest";
 
-const instalar = vi.fn();
-vi.mock("../lib/atualizacao", () => ({
-  instalarEReiniciar: (...a: unknown[]) => instalar(...a),
+const install = vi.fn();
+vi.mock("../lib/update", () => ({
+  installAndRestart: (...a: unknown[]) => install(...a),
 }));
 
 const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
 
-import AvisoAtualizacao from "./AvisoAtualizacao.svelte";
+import UpdateNotice from "./UpdateNotice.svelte";
 import type { Update } from "@tauri-apps/plugin-updater";
 
-const atualizacao = { version: "0.2.1", body: "Correções" } as unknown as Update;
+const update = { version: "0.2.1", body: "Correções" } as unknown as Update;
 
 beforeEach(() => {
-  instalar.mockReset();
+  install.mockReset();
   invoke.mockReset();
   invoke.mockResolvedValue(false);
 });
 
-test("mostra a versão e as notas", () => {
-  render(AvisoAtualizacao, { atualizacao });
+test("shows the version and the notes", () => {
+  render(UpdateNotice, { update });
   expect(screen.getByText("Versão 0.2.1 disponível")).toBeTruthy();
   expect(screen.getByText("Correções")).toBeTruthy();
 });
 
-test("atualizar chama instalar e mostra a porcentagem", async () => {
-  instalar.mockImplementation((_u: Update, aoProgredir: (pct: number) => void) => {
-    aoProgredir(40);
+test("updating installs and shows the percentage", async () => {
+  install.mockImplementation((_u: Update, onProgress: (pct: number) => void) => {
+    onProgress(40);
     return new Promise(() => {});
   });
-  render(AvisoAtualizacao, { atualizacao });
+  render(UpdateNotice, { update });
   await fireEvent.click(screen.getByRole("button", { name: "Atualizar e reiniciar" }));
-  expect(instalar).toHaveBeenCalled();
+  expect(install).toHaveBeenCalled();
   await waitFor(() => expect(screen.getByRole("button", { name: /40%/ })).toBeTruthy());
   expect((screen.getByRole("button", { name: /40%/ }) as HTMLButtonElement).disabled).toBe(true);
 });
 
-test("no portable abre a página de downloads em vez de instalar", async () => {
+test("portable opens the download page instead of installing", async () => {
   invoke.mockImplementation((cmd: string) => Promise.resolve(cmd === "is_portable" ? true : null));
-  render(AvisoAtualizacao, { atualizacao });
-  const botao = await screen.findByRole("button", { name: "Baixar a versão nova" });
-  await fireEvent.click(botao);
+  render(UpdateNotice, { update });
+  const button = await screen.findByRole("button", { name: "Baixar a versão nova" });
+  await fireEvent.click(button);
   await waitFor(() => expect(invoke).toHaveBeenCalledWith("open_download_page"));
-  expect(instalar).not.toHaveBeenCalled();
+  expect(install).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Atualizar e reiniciar" })).toBeNull();
 });

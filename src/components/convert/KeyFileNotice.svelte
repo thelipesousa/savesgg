@@ -10,7 +10,7 @@
 {#if ready}
   <div class="keys-row">
     <span class="muted">Chaves guardadas neste PC</span>
-    <button type="button" class="botao-secundario compact-button" disabled={busy} onclick={onforget}>
+    <button type="button" class="secondary-button compact-button" disabled={busy} onclick={onforget}>
       Esquecer
     </button>
   </div>
@@ -20,8 +20,8 @@
       A conversão precisa do arquivo de chaves <span class="mono">gta6_save_tool.py</span>. O SavesGG não
       fornece esse arquivo, apenas lê e guarda as chaves neste PC.
     </p>
-    <div class="acoes">
-      <button type="button" class="botao-secundario" disabled={busy} onclick={onpick}>
+    <div class="actions">
+      <button type="button" class="secondary-button" disabled={busy} onclick={onpick}>
         Escolher arquivo de chaves
       </button>
     </div>
@@ -39,15 +39,15 @@
     padding: 4px 14px;
   }
   .notice-box {
-    background: var(--superficie-2);
-    border: 1px solid var(--aviso);
-    border-radius: var(--raio-pequeno);
+    background: var(--surface-2);
+    border: 1px solid var(--warning);
+    border-radius: var(--radius-small);
     padding: 12px 14px;
     display: grid;
     gap: 10px;
   }
-  .notice-box .botao-secundario {
-    background: var(--superficie);
+  .notice-box .secondary-button {
+    background: var(--surface);
   }
   .notice-box p {
     margin: 0;

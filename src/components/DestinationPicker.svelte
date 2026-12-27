@@ -23,29 +23,29 @@
   }
 
   function icon(d: Destination): string {
-    if (d.kind.tipo === "pasta_sincronizada" || d.kind.tipo === "nuvem") return "☁️";
-    if (d.kind.tipo === "disco_removivel") return "💾";
+    if (d.kind.type === "synced_folder" || d.kind.type === "cloud") return "☁️";
+    if (d.kind.type === "removable_drive") return "💾";
     return "📁";
   }
 </script>
 
-<div class="modal-fundo" role="presentation" onclick={oncancel}>
+<div class="modal-backdrop" role="presentation" onclick={oncancel}>
   <div
     class="modal"
     role="dialog"
     aria-modal="true"
-    aria-labelledby="titulo-destino"
+    aria-labelledby="destination-title"
     tabindex="-1"
     onclick={(e) => e.stopPropagation()}
     onkeydown={(e) => e.key === "Escape" && oncancel()}
   >
-    <h2 id="titulo-destino">Para onde mandar os saves?</h2>
+    <h2 id="destination-title">Para onde mandar os saves?</h2>
     {#if destinations.length === 0}
       <p class="muted">Nenhum destino encontrado. Adicione uma pasta ou plugue um pendrive.</p>
     {/if}
-    <ul class="lista-destinos">
+    <ul class="destination-list">
       {#each destinations as d (d.id)}
-        <li class:indisponivel={!d.available}>
+        <li class:unavailable={!d.available}>
           <label>
             <input
               type="checkbox"
@@ -54,9 +54,9 @@
               onchange={() => toggle(d.id)}
               aria-label={d.label}
             />
-            <span class="icone" aria-hidden="true">{icon(d)}</span>
-            <span class="nome">{d.label}</span>
-            <span class="detalhes">
+            <span class="icon" aria-hidden="true">{icon(d)}</span>
+            <span class="name">{d.label}</span>
+            <span class="details">
               {#if !d.available}indisponível{/if}
               {#if d.free_bytes !== null}{formatBytes(d.free_bytes)} livres{/if}
               {#if d.has_backup}<span class="chip">já tem backup</span>{/if}
@@ -66,13 +66,13 @@
         </li>
       {/each}
     </ul>
-    <div class="acoes">
-      <button type="button" class="botao-secundario" onclick={onaddfolder}>Adicionar pasta…</button>
-      <span class="espaco"></span>
-      <button type="button" class="botao-secundario" onclick={oncancel}>Cancelar</button>
+    <div class="actions">
+      <button type="button" class="secondary-button" onclick={onaddfolder}>Adicionar pasta…</button>
+      <span class="spacer"></span>
+      <button type="button" class="secondary-button" onclick={oncancel}>Cancelar</button>
       <button
         type="button"
-        class="botao-primario"
+        class="primary-button"
         disabled={selected.length === 0}
         onclick={() => onconfirm(selected)}
       >

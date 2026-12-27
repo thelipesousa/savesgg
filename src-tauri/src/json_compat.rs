@@ -1,5 +1,5 @@
-//! O JSON que as telas leem e a configuração gravada. Os nomes em português fazem parte
-//! desse contrato: no Rust o campo pode mudar de nome, aqui não.
+//! O JSON que as telas leem (espelhado em `src/lib/types.ts`) e a configuração gravada.
+//! Os nomes em português que restam já estão gravados no PC das pessoas: não mudam.
 
 use serde_json::{json, to_value};
 
@@ -36,9 +36,9 @@ fn game_list() {
     assert_eq!(
         to_value(view).unwrap(),
         json!({
-            "id": "hades", "name": "Hades", "store": "sem_loja", "source": "heuristica",
-            "priority": "alta", "protections": [], "files": 1, "total_bytes": 2,
-            "last_backup": null, "save_roots": [], "grande": true, "confirmado": false,
+            "id": "hades", "name": "Hades", "store": "sem_loja", "source": "heuristic",
+            "priority": "high", "protections": [], "files": 1, "total_bytes": 2,
+            "last_backup": null, "save_roots": [], "large": true, "confirmed": false,
             "cover_url": null, "last_played": null
         })
     );
@@ -63,7 +63,7 @@ fn restore_screen() {
         json!({
             "game_id": "hades", "game_name": "Hades", "keep": null,
             "snapshots": [{
-                "stem": "s", "created": "c", "pinned": true, "total_bytes": 1, "seguranca": true
+                "stem": "s", "created": "c", "pinned": true, "total_bytes": 1, "safety": true
             }]
         })
     );
@@ -76,7 +76,7 @@ fn restore_screen() {
         to_value(item).unwrap(),
         json!({
             "game_id": "hades", "game_name": "Hades",
-            "resultado": { "tipo": "precisa_de_pasta", "faltando": 1 }
+            "result": { "type": "needs_folder", "missing": 1 }
         })
     );
     let progress = RestoreProgress {
@@ -86,7 +86,7 @@ fn restore_screen() {
     };
     assert_eq!(
         to_value(progress).unwrap(),
-        json!({ "feitos": 1, "total": 2, "jogo": "Hades" })
+        json!({ "done": 1, "total": 2, "game": "Hades" })
     );
 }
 
@@ -95,12 +95,12 @@ fn backup_result_and_automatic_status() {
     let result = BackupResultView {
         game_id: "hades".into(),
         destination_id: "d".into(),
-        status: "criado",
+        status: "created",
         message: None,
     };
     assert_eq!(
         to_value(result).unwrap(),
-        json!({ "game_id": "hades", "destination_id": "d", "status": "criado", "message": null })
+        json!({ "game_id": "hades", "destination_id": "d", "status": "created", "message": null })
     );
     assert_eq!(
         to_value(AutoStatusView::default()).unwrap(),
@@ -128,7 +128,7 @@ fn settings_and_the_config_file() {
         json!({
             "auto_destinations": [], "autostart": true, "auto_paused": false,
             "keep_versions": 10, "theme": "gamer", "game_view": "lista",
-            "wizard_done": false, "portatil": true
+            "wizard_done": false, "portable": true
         })
     );
     assert_eq!(

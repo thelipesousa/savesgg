@@ -79,25 +79,18 @@ pub fn vars_for(meta: &SnapshotMeta, installed: &[InstalledGame]) -> GameVars {
 
 /// Resultado da restauração de um jogo dentro de um lote.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "tipo", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum BatchResult {
     /// `safety`: versão criada com o que estava no PC antes (se havia algo).
-    #[serde(rename = "restaurado")]
     Restored {
-        #[serde(rename = "arquivos")]
         files: usize,
-        #[serde(rename = "seguranca")]
         safety: Option<String>,
     },
     /// Algum arquivo não tem destino neste PC; o usuário escolhe a pasta pelo fluxo de um jogo.
-    #[serde(rename = "precisa_de_pasta")]
     NeedsFolder {
-        #[serde(rename = "faltando")]
         missing: usize,
     },
-    #[serde(rename = "erro")]
     Error {
-        #[serde(rename = "mensagem")]
         message: String,
     },
 }

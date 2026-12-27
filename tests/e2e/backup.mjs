@@ -15,11 +15,12 @@ fs.copyFileSync("C:/Windows/System32/ping.exe", dir + "jogo/JogoTeste.exe");
 const read = (f) => fs.readFileSync(f, "utf8");
 const versions = () => (fs.existsSync(`${dir}destino/SavesGG/${ID}`) ? fs.readdirSync(`${dir}destino/SavesGG/${ID}`).filter((f) => f.endsWith(".zip")).sort() : []);
 const a = await launch(dir, 9341);
-const gameItem = `[...document.querySelectorAll('.jogos > li')].find(l => l.innerText.includes(${JSON.stringify(NAME)}))`;
+const gameItem = `[...document.querySelectorAll('.games > li')].find(l => l.innerText.includes(${JSON.stringify(NAME)}))`;
 const backup = async () => {
   await a.click("Início");
   const box = `document.querySelector('input[aria-label="Selecionar ${NAME}"]')`;
-  await a.until(`!!${box}`, 40000, "jogo de teste na lista");
+  // Num portable novo, o app baixa e lê a lista de jogos (18 MB) antes da primeira varredura.
+  await a.until(`!!${box}`, 120000, "jogo de teste na lista");
   await a.js(`${box}.checked || ${box}.click()`);
   await a.click("Fazer backup dos selecionados (1)");
   await a.until("!!document.querySelector('.modal input[aria-label=\"destino\"]')", 15000, "destino na janela");
@@ -27,12 +28,12 @@ const backup = async () => {
   await a.click("Copiar", "document.querySelector('.modal')");
   await a.has("Backup concluído:", 40000);
   await a.until("!document.body.innerText.includes('Escaneando…')", 40000);
-  return a.js("document.querySelector('.resultado').innerText.replace(/\\s+/g,' ')");
+  return a.js("document.querySelector('.result').innerText.replace(/\\s+/g,' ')");
 };
 const openRestore = async () => {
   await a.click("Início"); await a.click("Restaurar", "document.querySelector('nav')");
-  await a.until("!!document.querySelector('button.destino')", 15000, "destino com backup");
-  await a.js("document.querySelector('button.destino').click()");
+  await a.until("!!document.querySelector('button.destination')", 15000, "destino com backup");
+  await a.js("document.querySelector('button.destination').click()");
   await a.until(`!!(${gameItem})`, 15000, "jogo na tela Restaurar");
 };
 try {
@@ -49,7 +50,7 @@ try {
   fs.writeFileSync(save, "progresso 3, ainda sem backup");
   fs.rmSync(extra);
   await openRestore();
-  await a.js(`[...(${gameItem}).querySelectorAll('.versoes li')].at(-1).querySelectorAll('button')[1].click()`);
+  await a.js(`[...(${gameItem}).querySelectorAll('.versions li')].at(-1).querySelectorAll('button')[1].click()`);
   await a.has("Restaurar agora");
   check("o app avisa que vai substituir", (await a.text()).includes("1 arquivo já existe"), await a.text());
   await a.click("Restaurar agora");
@@ -58,7 +59,7 @@ try {
   check("o que estava no PC virou versão de segurança", (await a.text()).includes("versão de segurança"), await a.text());
 
   // Volta para o que estava antes, pela versão de segurança.
-  await a.js(`[...(${gameItem}).querySelectorAll('.versoes li')].find(l => l.innerText.includes('versão de segurança')).querySelectorAll('button')[1].click()`);
+  await a.js(`[...(${gameItem}).querySelectorAll('.versions li')].find(l => l.innerText.includes('versão de segurança')).querySelectorAll('button')[1].click()`);
   await a.click("Restaurar agora");
   await a.has("1 arquivo restaurado");
   check("a versão de segurança devolve o progresso", read(save) === "progresso 3, ainda sem backup", read(save));
@@ -66,7 +67,7 @@ try {
   // Save preso pelo jogo aberto: nada pode mudar.
   const lock = spawn("powershell", ["-NoProfile", "-Command", `$f=[IO.File]::Open('${save}','Open','Read','Read'); 'preso'; Start-Sleep 25`]);
   await new Promise((r) => lock.stdout.once("data", r));
-  await a.js(`[...(${gameItem}).querySelectorAll('.versoes li')].at(-1).querySelectorAll('button')[1].click()`);
+  await a.js(`[...(${gameItem}).querySelectorAll('.versions li')].at(-1).querySelectorAll('button')[1].click()`);
   await a.click("Restaurar agora");
   await a.until("!!document.querySelector('[role=alert]')", 10000, "aviso de arquivo em uso");
   check("com o save em uso, recusa e não muda nada", read(save).startsWith("progresso 3") && (await a.text()).includes("em uso"), await a.text());

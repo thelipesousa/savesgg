@@ -25,7 +25,6 @@ pub struct SnapshotView {
     pub created: String,
     pub pinned: bool,
     pub total_bytes: u64,
-    #[serde(rename = "seguranca")]
     pub safety: bool,
 }
 
@@ -176,16 +175,13 @@ pub async fn apply_restore(
 pub struct BatchItemView {
     pub game_id: String,
     pub game_name: String,
-    #[serde(rename = "resultado")]
     pub result: BatchResult,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RestoreProgress {
-    #[serde(rename = "feitos")]
     pub done: usize,
     pub total: usize,
-    #[serde(rename = "jogo")]
     pub game: String,
 }
 
@@ -221,7 +217,7 @@ pub async fn restore_many(
                 .map(|m| m.game_name)
                 .unwrap_or_else(|| id.clone());
             let _ = app.emit(
-                "restauracao-progresso",
+                "restore-progress",
                 RestoreProgress {
                     done,
                     total,
