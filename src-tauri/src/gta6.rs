@@ -27,7 +27,8 @@ use gta6_save::infrastructure::source::FileSource;
 use gta6_save::infrastructure::store::{ChosenFolders, FileKeyStore};
 use gta6_save::infrastructure::zip_out::write_zip;
 
-use crate::commands::{blocking, nomes_de_processos};
+use crate::commands::blocking;
+use crate::commands::destinations::process_names;
 
 type Res<T> = Result<T, String>;
 
@@ -101,7 +102,7 @@ struct SystemProbe;
 
 impl ProcessProbe for SystemProbe {
     fn running(&self, exes: &[&str]) -> Option<String> {
-        let names = nomes_de_processos();
+        let names = process_names();
         // Sem a lista não dá para saber: melhor parar do que gravar com o jogo aberto.
         if names.is_empty() {
             return Some("?".into());

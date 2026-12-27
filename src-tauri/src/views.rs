@@ -23,9 +23,11 @@ pub struct GameView {
     pub last_backup: Option<String>,
     pub save_roots: Vec<String>,
     /// Acima do limite de 2 GB: pede confirmação.
-    pub grande: bool,
+    #[serde(rename = "grande")]
+    pub large: bool,
     /// Possível save (heurística) já confirmado pelo usuário.
-    pub confirmado: bool,
+    #[serde(rename = "confirmado")]
+    pub confirmed: bool,
     /// Capa no CDN da Steam (a interface cai no cartão com a inicial se falhar).
     pub cover_url: Option<String>,
     /// Data do save mais novo (RFC 3339), para "Jogado há…".
@@ -61,8 +63,8 @@ pub fn game_view(
     a: &Assessment,
     ctx: &PathContext,
     last_backup: Option<DateTime<Utc>>,
-    grande: bool,
-    confirmado: bool,
+    large: bool,
+    confirmed: bool,
 ) -> GameView {
     GameView {
         id: g.id.clone(),
@@ -75,8 +77,8 @@ pub fn game_view(
         total_bytes: g.total_bytes,
         last_backup: last_backup.map(|d| d.to_rfc3339()),
         save_roots: g.save_roots.iter().map(|r| contract(r, ctx)).collect(),
-        grande,
-        confirmado,
+        large,
+        confirmed,
         last_played: g.last_modified.map(|d| d.to_rfc3339()),
         cover_url: g.steam_app_id.map(|id| {
             format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/library_600x900.jpg")
@@ -132,7 +134,7 @@ mod tests {
     }
 
     #[test]
-    fn game_view_contrai_caminhos() {
+    fn game_view_contracts_paths() {
         let a = Assessment {
             priority: Priority::High,
             protections: vec![],
@@ -141,11 +143,11 @@ mod tests {
         assert_eq!(v.save_roots, vec!["<winAppData>/EldenRing".to_string()]);
         assert_eq!(v.files, 2);
         assert_eq!(v.priority, Priority::High);
-        assert!(!v.grande);
+        assert!(!v.large);
     }
 
     #[test]
-    fn rotulos_de_protecao_em_portugues() {
+    fn protection_labels_are_in_portuguese() {
         let d = Utc.with_ymd_and_hms(2026, 11, 20, 0, 0, 0).unwrap();
         assert_eq!(
             protection_label(&Protection::StoreCloud(Store::Steam)),
@@ -166,7 +168,7 @@ mod tests {
     }
 
     #[test]
-    fn game_view_tem_capa() {
+    fn game_view_has_a_cover() {
         let a = Assessment {
             priority: Priority::High,
             protections: vec![],
@@ -190,7 +192,7 @@ mod tests {
     }
 
     #[test]
-    fn last_backup_em_rfc3339() {
+    fn last_backup_is_rfc3339() {
         let d = Utc.with_ymd_and_hms(2026, 11, 20, 21, 40, 5).unwrap();
         let a = Assessment {
             priority: Priority::Low,
@@ -198,6 +200,6 @@ mod tests {
         };
         let v = game_view(&game(), &a, &ctx(), Some(d), true, true);
         assert_eq!(v.last_backup.as_deref(), Some("2026-11-20T21:40:05+00:00"));
-        assert!(v.grande && v.confirmado);
+        assert!(v.large && v.confirmed);
     }
 }

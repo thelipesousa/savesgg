@@ -63,7 +63,9 @@ pub fn apply_result(st: &mut CloudStatus, r: &Result<SyncSummary, CloudError>) {
 
 /// `%LOCALAPPDATA%\SavesGG` (ou `dados` no portable).
 pub fn local_base() -> PathBuf {
-    savesgg_core::pastas::Pastas::atual().local.clone()
+    savesgg_core::app_folders::AppFolders::current()
+        .local
+        .clone()
 }
 
 pub fn staging_of(account: &CloudAccount) -> PathBuf {

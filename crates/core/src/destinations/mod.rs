@@ -51,7 +51,7 @@ pub fn list_destinations(cfg: &crate::config::Config) -> Vec<Destination> {
     let mut out = build_destinations(&sync, &drives, &cfg.custom_folders);
     out.extend(cloud_destinations(
         &cfg.cloud_accounts,
-        &crate::pastas::Pastas::atual().local,
+        &crate::app_folders::AppFolders::current().local,
     ));
     out
 }

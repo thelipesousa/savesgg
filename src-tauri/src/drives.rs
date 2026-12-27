@@ -10,8 +10,8 @@ use crate::state::AppState;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DriveEvent {
-    Plugado(Destination),
-    Removido(String),
+    Plugged(Destination),
+    Removed(String),
 }
 
 /// Compara os discos externos de agora com os da última leitura.
@@ -34,19 +34,19 @@ impl DriveWatcher {
         let mut ev: Vec<DriveEvent> = now
             .iter()
             .filter(|d| !known.contains(&d.id))
-            .map(|d| DriveEvent::Plugado((*d).clone()))
+            .map(|d| DriveEvent::Plugged((*d).clone()))
             .collect();
         ev.extend(
             known
                 .difference(&ids)
-                .map(|id| DriveEvent::Removido(id.clone())),
+                .map(|id| DriveEvent::Removed(id.clone())),
         );
         ev
     }
 }
 
 /// Texto da notificação de disco plugado.
-pub fn aviso(d: &Destination) -> String {
+pub fn notice(d: &Destination) -> String {
     if d.has_backup {
         format!(
             "{} conectado — abra o SavesGG para atualizar o backup.",
@@ -86,11 +86,11 @@ pub fn poll(app: &AppHandle, dests: &[Destination]) {
     }
     for ev in &events {
         match ev {
-            DriveEvent::Plugado(d) => {
-                crate::notify_user(app, "Disco conectado", &aviso(d));
+            DriveEvent::Plugged(d) => {
+                crate::notify_user(app, "Disco conectado", &notice(d));
                 let _ = app.emit("disco-plugado", d);
             }
-            DriveEvent::Removido(id) => {
+            DriveEvent::Removed(id) => {
                 let _ = app.emit("disco-removido", id);
             }
         }
@@ -109,7 +109,7 @@ mod tests {
     use savesgg_core::destinations::{Destination, DestinationKind};
     use std::path::PathBuf;
 
-    fn disco(id: &str) -> Destination {
+    fn drive(id: &str) -> Destination {
         Destination {
             id: id.into(),
             label: format!("PEN ({id})"),
@@ -123,39 +123,39 @@ mod tests {
     }
 
     #[test]
-    fn primeira_leitura_nao_avisa() {
+    fn first_read_gives_no_notice() {
         let mut w = DriveWatcher::default();
-        assert!(w.update(&[disco("disco:1")]).is_empty());
-        assert!(w.update(&[disco("disco:1")]).is_empty());
+        assert!(w.update(&[drive("disco:1")]).is_empty());
+        assert!(w.update(&[drive("disco:1")]).is_empty());
     }
 
     #[test]
-    fn plugar_e_remover() {
+    fn plug_and_remove() {
         let mut w = DriveWatcher::default();
         assert!(w.update(&[]).is_empty());
-        let ev = w.update(&[disco("disco:1")]);
+        let ev = w.update(&[drive("disco:1")]);
         assert!(
-            matches!(&ev[..], [DriveEvent::Plugado(d)] if d.id == "disco:1"),
+            matches!(&ev[..], [DriveEvent::Plugged(d)] if d.id == "disco:1"),
             "{ev:?}"
         );
         let ev = w.update(&[]);
-        assert_eq!(ev, vec![DriveEvent::Removido("disco:1".into())]);
+        assert_eq!(ev, vec![DriveEvent::Removed("disco:1".into())]);
     }
 
     #[test]
-    fn ignora_nuvem_e_pastas() {
+    fn ignores_cloud_and_folders() {
         let mut w = DriveWatcher::default();
         w.update(&[]);
-        let mut nuvem = disco("sync:x");
-        nuvem.kind = DestinationKind::LocalFolder;
-        assert!(w.update(&[nuvem]).is_empty());
+        let mut cloud = drive("sync:x");
+        cloud.kind = DestinationKind::LocalFolder;
+        assert!(w.update(&[cloud]).is_empty());
     }
 
     #[test]
-    fn texto_do_aviso() {
-        let mut d = disco("disco:1");
-        assert!(aviso(&d).contains("copiar seus saves"));
+    fn notice_text() {
+        let mut d = drive("disco:1");
+        assert!(notice(&d).contains("copiar seus saves"));
         d.has_backup = true;
-        assert!(aviso(&d).contains("atualizar o backup"));
+        assert!(notice(&d).contains("atualizar o backup"));
     }
 }

@@ -6,18 +6,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Espera depois de o jogo fechar (o jogo pode gravar ao sair).
-pub const ESPERA_APOS_FECHAR: u64 = 10;
+pub const WAIT_AFTER_CLOSE: u64 = 10;
 /// Silêncio da pasta de save antes de copiar (jogos sem processo conhecido).
-pub const SILENCIO_DA_PASTA: u64 = 120;
+pub const FOLDER_QUIET_TIME: u64 = 120;
 /// Esperas entre tentativas quando o save ainda está em uso depois de fechar
 /// (Steam Cloud, launcher, relatório de erro segurando o arquivo).
-pub const ESPERAS_DE_NOVA_TENTATIVA: [u64; 3] = [30, 120, 600];
+pub const RETRY_WAITS: [u64; 3] = [30, 120, 600];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WatchEvent {
-    JogoAbriu(String),
-    JogoFechou(String),
-    PastaMudou(String),
+    GameOpened(String),
+    GameClosed(String),
+    FolderChanged(String),
 }
 
 #[derive(Debug, Default)]
@@ -45,21 +45,21 @@ impl Scheduler {
     pub fn on_event(&mut self, ev: WatchEvent, now: u64) {
         let now = self.clock(now);
         match ev {
-            WatchEvent::JogoAbriu(id) => {
+            WatchEvent::GameOpened(id) => {
                 self.deadlines.remove(&id);
                 self.running.insert(id);
             }
-            WatchEvent::JogoFechou(id) => {
+            WatchEvent::GameClosed(id) => {
                 self.running.remove(&id);
                 self.dirty.remove(&id);
                 self.attempts.remove(&id);
-                self.deadlines.insert(id, now + ESPERA_APOS_FECHAR);
+                self.deadlines.insert(id, now + WAIT_AFTER_CLOSE);
             }
-            WatchEvent::PastaMudou(id) => {
+            WatchEvent::FolderChanged(id) => {
                 if self.running.contains(&id) {
                     self.dirty.insert(id);
                 } else {
-                    self.deadlines.insert(id, now + SILENCIO_DA_PASTA);
+                    self.deadlines.insert(id, now + FOLDER_QUIET_TIME);
                 }
             }
         }
@@ -70,7 +70,7 @@ impl Scheduler {
     pub fn retry(&mut self, id: &str, now: u64) -> bool {
         let now = self.clock(now);
         let n = self.attempts.entry(id.to_string()).or_default();
-        let Some(wait) = ESPERAS_DE_NOVA_TENTATIVA.get(*n) else {
+        let Some(wait) = RETRY_WAITS.get(*n) else {
             return false;
         };
         *n += 1;
@@ -118,70 +118,70 @@ mod tests {
     }
 
     #[test]
-    fn fechar_agenda_em_10s() {
+    fn closing_schedules_in_10s() {
         let mut sc = Scheduler::new();
-        sc.on_event(WatchEvent::JogoFechou("a".into()), 100);
+        sc.on_event(WatchEvent::GameClosed("a".into()), 100);
         assert!(sc.due(109).is_empty());
         assert_eq!(sc.due(110), s(&["a"]));
         assert!(sc.due(111).is_empty(), "não repete");
     }
 
     #[test]
-    fn pasta_mudando_empurra_o_prazo() {
+    fn folder_changes_push_the_deadline() {
         let mut sc = Scheduler::new();
-        sc.on_event(WatchEvent::PastaMudou("a".into()), 0);
-        sc.on_event(WatchEvent::PastaMudou("a".into()), 60);
+        sc.on_event(WatchEvent::FolderChanged("a".into()), 0);
+        sc.on_event(WatchEvent::FolderChanged("a".into()), 60);
         assert!(sc.due(150).is_empty());
         assert_eq!(sc.due(180), s(&["a"]));
     }
 
     #[test]
-    fn com_jogo_aberto_pasta_so_marca() {
+    fn folder_change_while_playing_only_marks() {
         let mut sc = Scheduler::new();
-        sc.on_event(WatchEvent::JogoAbriu("a".into()), 0);
-        sc.on_event(WatchEvent::PastaMudou("a".into()), 10);
+        sc.on_event(WatchEvent::GameOpened("a".into()), 0);
+        sc.on_event(WatchEvent::FolderChanged("a".into()), 10);
         assert!(sc.due(500).is_empty());
-        sc.on_event(WatchEvent::JogoFechou("a".into()), 600);
+        sc.on_event(WatchEvent::GameClosed("a".into()), 600);
         assert_eq!(sc.due(610), s(&["a"]));
     }
 
     #[test]
-    fn abrir_cancela_agendamento_da_pasta() {
+    fn opening_cancels_the_folder_schedule() {
         let mut sc = Scheduler::new();
-        sc.on_event(WatchEvent::PastaMudou("a".into()), 0);
-        sc.on_event(WatchEvent::JogoAbriu("a".into()), 30);
+        sc.on_event(WatchEvent::FolderChanged("a".into()), 0);
+        sc.on_event(WatchEvent::GameOpened("a".into()), 30);
         assert!(sc.due(200).is_empty());
     }
 
     #[test]
-    fn parar_sem_evento_de_saida_tambem_agenda() {
+    fn stopping_without_an_exit_event_also_schedules() {
         // Crash: o jogo abre e o processo some sem nada no meio.
         let mut sc = Scheduler::new();
-        sc.on_event(WatchEvent::JogoAbriu("a".into()), 0);
-        sc.on_event(WatchEvent::JogoFechou("a".into()), 5);
+        sc.on_event(WatchEvent::GameOpened("a".into()), 0);
+        sc.on_event(WatchEvent::GameClosed("a".into()), 5);
         assert_eq!(sc.due(15), s(&["a"]));
         assert!(sc.running().is_empty());
     }
 
     #[test]
-    fn tempo_monotonico_nao_volta() {
+    fn monotonic_time_does_not_go_back() {
         let mut sc = Scheduler::new();
-        sc.on_event(WatchEvent::JogoFechou("a".into()), 100);
+        sc.on_event(WatchEvent::GameClosed("a".into()), 100);
         assert!(sc.due(50).is_empty());
         assert_eq!(sc.due(110), s(&["a"]));
     }
 
     #[test]
-    fn running_e_pendentes() {
+    fn running_and_pending() {
         let mut sc = Scheduler::new();
-        sc.on_event(WatchEvent::JogoAbriu("a".into()), 0);
-        sc.on_event(WatchEvent::PastaMudou("b".into()), 0);
+        sc.on_event(WatchEvent::GameOpened("a".into()), 0);
+        sc.on_event(WatchEvent::FolderChanged("b".into()), 0);
         assert_eq!(sc.running(), s(&["a"]));
         assert_eq!(sc.pending_count(), 1);
     }
 
     #[test]
-    fn nova_tentativa_com_espera_crescente() {
+    fn retry_waits_grow() {
         let mut sc = Scheduler::new();
         assert!(sc.retry("a", 100));
         assert!(sc.due(129).is_empty());
@@ -196,20 +196,20 @@ mod tests {
     }
 
     #[test]
-    fn fechar_de_novo_zera_tentativas() {
+    fn closing_again_resets_retries() {
         let mut sc = Scheduler::new();
         for t in [0, 30, 150] {
             sc.retry("a", t);
         }
-        sc.on_event(WatchEvent::JogoFechou("a".into()), 1000);
+        sc.on_event(WatchEvent::GameClosed("a".into()), 1000);
         assert!(sc.retry("a", 1010));
     }
 
     #[test]
-    fn varios_jogos_vencem_em_ordem() {
+    fn games_are_due_in_order() {
         let mut sc = Scheduler::new();
-        sc.on_event(WatchEvent::JogoFechou("b".into()), 0);
-        sc.on_event(WatchEvent::JogoFechou("a".into()), 0);
+        sc.on_event(WatchEvent::GameClosed("b".into()), 0);
+        sc.on_event(WatchEvent::GameClosed("a".into()), 0);
         assert_eq!(sc.due(10), s(&["a", "b"]));
     }
 }

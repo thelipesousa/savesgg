@@ -1,11 +1,12 @@
 //! Motor do SavesGG: varredura, prioridade, backup e restauração de saves.
 
+pub mod app_folders;
+pub mod automatic;
 pub mod backup;
 pub mod cloud;
 pub mod config;
 pub mod destinations;
 pub mod manifest;
-pub mod pastas;
 pub mod paths;
 pub mod scan;
 pub mod watch;
