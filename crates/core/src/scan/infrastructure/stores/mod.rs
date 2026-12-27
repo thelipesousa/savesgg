@@ -2,31 +2,18 @@
 
 use std::path::PathBuf;
 
-use crate::manifest::Store;
-
 mod epic;
 #[cfg(windows)]
 mod gog;
 mod steam;
 mod xbox;
 
+pub use crate::scan::domain::installed::InstalledGame;
 pub use epic::epic_from_dir;
 #[cfg(windows)]
 pub use gog::gog_from_registry;
 pub use steam::steam_from_dir;
 pub use xbox::xbox_from_packages;
-
-/// Um jogo instalado por alguma loja.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InstalledGame {
-    pub name: String,
-    pub store: Store,
-    pub install_dir: PathBuf,
-    pub store_game_id: Option<String>,
-    pub store_user_id: Option<String>,
-    /// Raiz da loja (pasta do Steam, onde fica `userdata`), se houver.
-    pub store_root: Option<PathBuf>,
-}
 
 /// Detecta os jogos de todas as lojas encontradas neste PC.
 pub fn detect_all() -> Vec<InstalledGame> {
@@ -52,6 +39,7 @@ pub fn detect_all() -> Vec<InstalledGame> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::manifest::Store;
     use std::fs;
     use std::path::Path;
 

@@ -3,10 +3,10 @@
 pub use chrono::{DateTime, Utc};
 use serde::Serialize;
 
-use crate::manifest::Store;
+use super::game::DetectedGame;
+use super::manifest::Store;
+use crate::destinations::{SyncProvider, SyncRoot};
 use crate::paths::norm;
-use crate::scan::DetectedGame;
-use crate::sync_folders::{SyncProvider, SyncRoot};
 
 /// Backup mais recente que o próprio app fez de um jogo.
 pub trait BackupHistory {
