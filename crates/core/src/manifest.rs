@@ -14,8 +14,10 @@ pub enum Store {
     Epic,
     Gog,
     Xbox,
-    Emulador,
-    SemLoja,
+    #[serde(rename = "emulador")]
+    Emulator,
+    #[serde(rename = "sem_loja")]
+    NoStore,
 }
 
 impl Store {
@@ -26,7 +28,7 @@ impl Store {
             Store::Epic => Some("epic"),
             Store::Gog => Some("gog"),
             Store::Xbox => Some("microsoft"),
-            Store::Emulador | Store::SemLoja => None,
+            Store::Emulator | Store::NoStore => None,
         }
     }
 }
@@ -156,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn filtra_linux_e_config() {
+    fn skips_linux_and_config() {
         let m = mini();
         let p = m.games["Hollow Knight"].save_paths_for(Some(Store::Steam));
         assert!(p.contains(&"<home>/AppData/LocalLow/Team Cherry/Hollow Knight/*.dat"));
@@ -165,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn filtra_por_loja() {
+    fn filters_by_store() {
         let m = mini();
         let hk = &m.games["Hollow Knight"];
         let steam = hk.save_paths_for(Some(Store::Steam));
@@ -175,7 +177,7 @@ mod tests {
     }
 
     #[test]
-    fn sem_loja_aceita_regras_de_qualquer_loja() {
+    fn no_store_accepts_rules_of_any_store() {
         let m = mini();
         let p = m.games["Hollow Knight"].save_paths_for(None);
         assert!(p.iter().any(|x| x.contains("wgs")), "{p:?}");
@@ -183,7 +185,7 @@ mod tests {
     }
 
     #[test]
-    fn ignora_campos_desconhecidos() {
+    fn ignores_unknown_fields() {
         let y = "Jogo:\n  registry:\n    HKEY_CURRENT_USER/X: {}\n  qualquer: 1\n  files:\n    \"<base>/s.sav\":\n      tags: [save]\n";
         let m = parse(y).unwrap();
         assert_eq!(m.games["Jogo"].save_paths_for(None), vec!["<base>/s.sav"]);
@@ -192,7 +194,7 @@ mod tests {
     /// Lê o manifesto completo: `SAVESGG_MANIFEST=<arquivo> cargo test -- --ignored`.
     #[test]
     #[ignore]
-    fn parse_manifesto_real() {
+    fn parses_the_real_manifest() {
         let path = std::env::var("SAVESGG_MANIFEST").expect("defina SAVESGG_MANIFEST");
         let t = std::time::Instant::now();
         let m = parse(&std::fs::read_to_string(path).unwrap()).unwrap();
@@ -201,7 +203,7 @@ mod tests {
     }
 
     #[test]
-    fn yaml_invalido_e_erro() {
+    fn invalid_yaml_is_an_error() {
         assert!(parse("isso: [nao fecha").is_err());
     }
 }

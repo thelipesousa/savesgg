@@ -125,7 +125,7 @@ pub fn execute_due(
         let confirmed = cfg.confirmed_games.contains(&g.id);
         let grande = scan.result.over_limit.iter().any(|o| o.id == g.id);
         if cfg.ignored_games.contains(&g.id)
-            || ((g.source == Source::Heuristica || grande) && !confirmed)
+            || ((g.source == Source::Heuristic || grande) && !confirmed)
         {
             continue;
         }
@@ -566,12 +566,12 @@ mod tests {
         let game = DetectedGame {
             id: "jogo".into(),
             name: "Jogo".into(),
-            store: Store::SemLoja,
+            store: Store::NoStore,
             save_roots: vec![save.clone()],
             files: vec![save.join("a.sav")],
             total_bytes: 4,
             cloud: CloudFlags::default(),
-            source: Source::Manifesto,
+            source: Source::Manifest,
             exe_hint: None,
             base: None,
             root: None,
@@ -787,7 +787,7 @@ mod tests {
     #[test]
     fn possivel_save_nao_confirmado_fica_de_fora() {
         let mut f = fx();
-        f.scan.result.games[0].source = Source::Heuristica;
+        f.scan.result.games[0].source = Source::Heuristic;
         let dest = f.t.path().join("Destino");
         fs::create_dir_all(&dest).unwrap();
         let dests = pasta(&dest);

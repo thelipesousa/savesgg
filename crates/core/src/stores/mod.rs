@@ -89,7 +89,7 @@ mod tests {
     }
 
     #[test]
-    fn steam_le_bibliotecas() {
+    fn steam_reads_the_libraries() {
         let t = tempfile::tempdir().unwrap();
         let games = steam_from_dir(&steam_fake(t.path()));
         assert_eq!(games.len(), 1);
@@ -112,7 +112,7 @@ mod tests {
     }
 
     #[test]
-    fn epic_le_item() {
+    fn epic_reads_the_item() {
         let t = tempfile::tempdir().unwrap();
         fs::write(
             t.path().join("ABC.item"),
@@ -128,14 +128,14 @@ mod tests {
     }
 
     #[test]
-    fn pasta_inexistente_vazia() {
+    fn missing_folder_is_empty() {
         assert!(steam_from_dir(Path::new("Z:/nada")).is_empty());
         assert!(epic_from_dir(Path::new("Z:/nada")).is_empty());
         assert!(xbox_from_packages(Path::new("Z:/nada")).is_empty());
     }
 
     #[test]
-    fn xbox_wgs() {
+    fn xbox_reads_wgs() {
         let t = tempfile::tempdir().unwrap();
         let wgs = t
             .path()
@@ -152,11 +152,11 @@ mod tests {
 }
 
 #[cfg(test)]
-mod pc_real {
+mod real_pc {
     /// Mostra o que foi detectado neste PC: `cargo test -- --ignored detecta_pc_real --nocapture`.
     #[test]
     #[ignore]
-    fn detecta_pc_real() {
+    fn detects_this_pc() {
         let games = super::detect_all();
         for g in &games {
             eprintln!("{:?} | {} | {}", g.store, g.name, g.install_dir.display());

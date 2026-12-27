@@ -113,7 +113,7 @@ fn new_backup_is_written_in_the_same_format() {
         files: vec![save.join("slot.sav")],
         total_bytes: 9,
         cloud: CloudFlags::default(),
-        source: Source::Manifesto,
+        source: Source::Manifest,
         exe_hint: None,
         base: None,
         root: None,

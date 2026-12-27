@@ -170,7 +170,7 @@ pub fn make_views(
     }
     let risk = views
         .iter()
-        .filter(|v| !v.grande && v.priority == savesgg_core::protection::Priority::Alta)
+        .filter(|v| !v.grande && v.priority == savesgg_core::protection::Priority::High)
         .map(|v| v.id.clone())
         .collect();
     (views, risk)
@@ -428,7 +428,7 @@ pub fn all_backup_ids(data: &ScanData, cfg: &savesgg_core::config::Config) -> Ve
         .filter(|g| !cfg.ignored_games.contains(&g.id))
         .filter(|g| {
             let grande = data.result.over_limit.iter().any(|o| o.id == g.id);
-            let precisa_confirmar = g.source == savesgg_core::scan::Source::Heuristica || grande;
+            let precisa_confirmar = g.source == savesgg_core::scan::Source::Heuristic || grande;
             !precisa_confirmar || cfg.confirmed_games.contains(&g.id)
         })
         .map(|g| g.id.clone())
@@ -813,7 +813,7 @@ pub async fn add_manual_game(
     state: State<'_, AppState>,
     name: String,
 ) -> Res<Option<Vec<GameView>>> {
-    let name = savesgg_core::scan::validar_nome_jogo(&name)?;
+    let name = savesgg_core::scan::validate_game_name(&name)?;
     let usado = {
         let scan = state
             .last_scan
@@ -1140,12 +1140,12 @@ mod tests {
         savesgg_core::scan::DetectedGame {
             id: id.into(),
             name: id.into(),
-            store: savesgg_core::manifest::Store::SemLoja,
+            store: savesgg_core::manifest::Store::NoStore,
             save_roots: vec![],
             files: vec![],
             total_bytes: 0,
             cloud: Default::default(),
-            source: savesgg_core::scan::Source::Manifesto,
+            source: savesgg_core::scan::Source::Manifest,
             exe_hint: None,
             base: None,
             root: None,
@@ -1173,7 +1173,7 @@ mod tests {
         assert!(!ids.contains(&"descartado"), "{ids:?}");
         let a = views.iter().find(|v| v.id == "a").unwrap();
         assert!(a.last_backup.is_some());
-        assert_eq!(a.priority, savesgg_core::protection::Priority::Baixa);
+        assert_eq!(a.priority, savesgg_core::protection::Priority::Low);
         assert!(!risco.contains("a") && risco.contains("b"));
     }
 

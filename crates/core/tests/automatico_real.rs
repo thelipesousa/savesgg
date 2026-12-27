@@ -50,7 +50,7 @@ fn ciclo_automatico_com_processo_real() {
     let game = DetectedGame {
         id: "jogo-falso".into(),
         name: "Jogo Falso".into(),
-        store: Store::SemLoja,
+        store: Store::NoStore,
         save_roots: vec![saves.clone()],
         files: vec![saves.join("slot.sav")],
         total_bytes: 0,

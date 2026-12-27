@@ -8,7 +8,7 @@ use walkdir::WalkDir;
 use crate::paths::PathContext;
 
 /// Pastas de primeiro nível que nunca são jogos.
-const IGNORAR: &[&str] = &[
+const IGNORED: &[&str] = &[
     "microsoft",
     "google",
     "mozilla",
@@ -50,13 +50,13 @@ pub struct Candidate {
     pub dir: PathBuf,
 }
 
-fn ignorada(name: &str) -> bool {
+fn is_ignored(name: &str) -> bool {
     let n = name.to_lowercase();
-    IGNORAR.iter().any(|i| *i == n)
+    IGNORED.iter().any(|i| *i == n)
 }
 
 /// `strict` = só arquivos com "save" no nome ou extensões fortes (sem `.dat`).
-fn parece_save(file: &Path, strict: bool) -> bool {
+fn looks_like_save(file: &Path, strict: bool) -> bool {
     let name = file
         .file_name()
         .map(|n| n.to_string_lossy().to_lowercase())
@@ -65,19 +65,19 @@ fn parece_save(file: &Path, strict: bool) -> bool {
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    let forte = matches!(ext.as_str(), "sav" | "save" | "sl2" | "ess") || name.contains("save");
-    forte || (!strict && ext == "dat")
+    let strong = matches!(ext.as_str(), "sav" | "save" | "sl2" | "ess") || name.contains("save");
+    strong || (!strict && ext == "dat")
 }
 
-fn tem_save(dir: &Path, strict: bool) -> bool {
+fn has_save(dir: &Path, strict: bool) -> bool {
     WalkDir::new(dir)
         .max_depth(4)
         .into_iter()
         .flatten()
-        .any(|e| e.file_type().is_file() && parece_save(e.path(), strict))
+        .any(|e| e.file_type().is_file() && looks_like_save(e.path(), strict))
 }
 
-fn subpastas(dir: &Path) -> Vec<PathBuf> {
+fn sub_dirs(dir: &Path) -> Vec<PathBuf> {
     let Ok(rd) = fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -98,29 +98,29 @@ pub fn candidates(ctx: &PathContext) -> Vec<Candidate> {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        if !ignorada(&name) && tem_save(&dir, strict) {
+        if !is_ignored(&name) && has_save(&dir, strict) {
             out.push(Candidate { name, dir });
         }
     };
-    for d in subpastas(&ctx.documents.join("My Games")) {
+    for d in sub_dirs(&ctx.documents.join("My Games")) {
         push(d, false);
     }
-    for d in subpastas(&ctx.home.join("Saved Games")) {
+    for d in sub_dirs(&ctx.home.join("Saved Games")) {
         push(d, false);
     }
-    for company in subpastas(&ctx.local_app_data_low) {
+    for company in sub_dirs(&ctx.local_app_data_low) {
         let cname = company
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        if ignorada(&cname) {
+        if is_ignored(&cname) {
             continue;
         }
-        for d in subpastas(&company) {
+        for d in sub_dirs(&company) {
             push(d, false);
         }
     }
-    for d in subpastas(&ctx.app_data) {
+    for d in sub_dirs(&ctx.app_data) {
         push(d, true);
     }
     out

@@ -168,7 +168,7 @@ pub fn apply(
             total_bytes: 0,
             files: existing,
             cloud: Default::default(),
-            source: Source::Manifesto,
+            source: Source::Manifest,
             exe_hint: None,
             base: None,
             root: None,

@@ -33,7 +33,7 @@ fn store_and_source_names_do_not_change() {
         let source: Source = serde_json::from_value(json!(name)).unwrap();
         assert_eq!(serde_json::to_value(source).unwrap(), json!(name));
     }
-    let priorities = [Priority::Alta, Priority::Media, Priority::Baixa];
+    let priorities = [Priority::High, Priority::Medium, Priority::Low];
     assert_eq!(
         serde_json::to_value(priorities).unwrap(),
         json!(["alta", "media", "baixa"])

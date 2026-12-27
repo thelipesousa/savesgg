@@ -180,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn expande_appdata() {
+    fn expands_app_data() {
         let r = expand("<winAppData>/EldenRing", &ctx(), &GameVars::default());
         assert_eq!(
             r.as_deref(),
@@ -189,7 +189,7 @@ mod tests {
     }
 
     #[test]
-    fn documentos_redirecionados() {
+    fn redirected_documents_are_respected() {
         let mut c = ctx();
         c.documents = PathBuf::from(r"C:\Users\João\OneDrive\Documentos");
         let r = expand("<winDocuments>/My Games/X", &c, &GameVars::default()).unwrap();
@@ -197,7 +197,7 @@ mod tests {
     }
 
     #[test]
-    fn sem_store_user_id_retorna_none() {
+    fn missing_store_user_id_is_none() {
         let vars = GameVars {
             base: Some(PathBuf::from(r"D:\Jogos\X")),
             ..Default::default()
@@ -206,7 +206,7 @@ mod tests {
     }
 
     #[test]
-    fn expande_base_e_game() {
+    fn expands_base_and_game() {
         let vars = GameVars {
             base: Some(PathBuf::from(r"D:\Steam\steamapps\common\Celeste")),
             root: Some(PathBuf::from(r"C:\Program Files (x86)\Steam")),
@@ -221,7 +221,7 @@ mod tests {
     }
 
     #[test]
-    fn root_e_a_raiz_da_loja() {
+    fn root_is_the_store_root() {
         let mut c = ctx();
         c.store_user_id = Some("64734272".into());
         let vars = GameVars {
@@ -237,7 +237,7 @@ mod tests {
     }
 
     #[test]
-    fn expande_id64_a_partir_do_id3() {
+    fn expands_id64_from_id3() {
         let mut c = ctx();
         c.store_user_id = Some("64734272".into());
         let r = expand(
@@ -252,7 +252,7 @@ mod tests {
     }
 
     #[test]
-    fn contract_com_base_e_root() {
+    fn contracts_base_and_root() {
         let vars = GameVars {
             base: Some(PathBuf::from(r"D:\SteamLibrary\steamapps\common\Jogo")),
             root: Some(PathBuf::from(r"C:\Steam")),
@@ -268,19 +268,19 @@ mod tests {
     }
 
     #[test]
-    fn contract_prefere_mais_longo() {
+    fn contract_prefers_the_longest() {
         let p = Path::new(r"C:\Users\João\AppData\Local\X\s.sav");
         assert_eq!(contract(p, &ctx()), "<winLocalAppData>/X/s.sav");
     }
 
     #[test]
-    fn contract_ignora_maiusculas() {
+    fn contract_ignores_case() {
         let p = Path::new(r"c:\users\joão\appdata\roaming\Jogo\a.sav");
         assert_eq!(contract(p, &ctx()), "<winAppData>/Jogo/a.sav");
     }
 
     #[test]
-    fn ida_e_volta() {
+    fn round_trip() {
         let c = ctx();
         for p in [
             r"C:\Users\João\AppData\Roaming\EldenRing\1\ER0000.sl2",

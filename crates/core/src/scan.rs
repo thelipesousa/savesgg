@@ -16,15 +16,18 @@ use crate::paths::{GameVars, PathContext, expand, norm};
 use crate::stores::InstalledGame;
 
 /// Acima disso o jogo vai para "Grandes demais — confirmar".
-pub const LIMITE_BYTES_POR_JOGO: u64 = 2 * 1024 * 1024 * 1024;
+pub const MAX_BYTES_PER_GAME: u64 = 2 * 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
-    Manifesto,
-    Emulador,
+    #[serde(rename = "manifesto")]
+    Manifest,
+    #[serde(rename = "emulador")]
+    Emulator,
     /// Mostrado como "Possível save — confirmar".
-    Heuristica,
+    #[serde(rename = "heuristica")]
+    Heuristic,
     Manual,
 }
 
@@ -73,24 +76,24 @@ pub struct ScanResult {
     pub over_limit: Vec<DetectedGame>,
 }
 
-/// Identificador estável: minúsculas, sem acentos, palavras separadas por hífen.
 /// Valida o nome de um jogo adicionado à mão: 1 a 80 caracteres (sem espaços nas
 /// pontas) e sem caracteres de controle. (`game_id` nunca fica vazio.)
-pub fn validar_nome_jogo(nome: &str) -> Result<String, String> {
-    let nome = nome.trim();
-    let n = nome.chars().count();
+pub fn validate_game_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    let n = name.chars().count();
     if n == 0 {
         return Err("Digite o nome do jogo".into());
     }
     if n > 80 {
         return Err("O nome pode ter até 80 caracteres".into());
     }
-    if nome.chars().any(char::is_control) {
+    if name.chars().any(char::is_control) {
         return Err("O nome não pode ter quebras de linha".into());
     }
-    Ok(nome.to_string())
+    Ok(name.to_string())
 }
 
+/// Identificador estável: minúsculas, sem acentos, palavras separadas por hífen.
 pub fn game_id(name: &str) -> String {
     let mut out = String::new();
     for c in name.nfd().filter(|c| c.is_ascii()) {
@@ -442,7 +445,7 @@ pub fn scan(
     installed: &[InstalledGame],
     opts: &ScanOptions,
 ) -> ScanResult {
-    scan_with_limit(ctx, manifest, installed, opts, LIMITE_BYTES_POR_JOGO)
+    scan_with_limit(ctx, manifest, installed, opts, MAX_BYTES_PER_GAME)
 }
 
 pub(crate) fn scan_with_limit(
@@ -481,8 +484,8 @@ pub(crate) fn scan_with_limit(
         if let Some(mut g) = build_game(
             game_id(name),
             name.clone(),
-            store.unwrap_or(Store::SemLoja),
-            Source::Manifesto,
+            store.unwrap_or(Store::NoStore),
+            Source::Manifest,
             entry.cloud,
             files,
             roots,
@@ -515,7 +518,7 @@ pub(crate) fn scan_with_limit(
             game_id(&i.name),
             i.name.clone(),
             Store::Xbox,
-            Source::Heuristica,
+            Source::Heuristic,
             cloud,
             files,
             roots,
@@ -556,8 +559,8 @@ pub(crate) fn scan_with_limit(
         if let Some(mut g) = build_game(
             emu.id.to_string(),
             emu.name.to_string(),
-            Store::Emulador,
-            Source::Emulador,
+            Store::Emulator,
+            Source::Emulator,
             CloudFlags::default(),
             files,
             roots,
@@ -576,7 +579,7 @@ pub(crate) fn scan_with_limit(
         if let Some(mut g) = build_game(
             game_id(&m.name),
             m.name.clone(),
-            Store::SemLoja,
+            Store::NoStore,
             Source::Manual,
             CloudFlags::default(),
             files,
@@ -607,8 +610,8 @@ pub(crate) fn scan_with_limit(
         if let Some(g) = build_game(
             game_id(&cand.name),
             cand.name,
-            Store::SemLoja,
-            Source::Heuristica,
+            Store::NoStore,
+            Source::Heuristic,
             CloudFlags::default(),
             files,
             roots,
@@ -670,7 +673,7 @@ mod tests {
     }
 
     #[test]
-    fn acha_jogo_do_manifesto() {
+    fn finds_a_game_from_the_manifest() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         touch(
@@ -685,7 +688,7 @@ mod tests {
         );
         let er: Vec<_> = r.games.iter().filter(|g| g.name == "Elden Ring").collect();
         assert_eq!(er.len(), 1, "{:?}", r.games);
-        assert_eq!(er[0].source, Source::Manifesto);
+        assert_eq!(er[0].source, Source::Manifest);
         assert_eq!(er[0].store, Store::Steam);
         assert_eq!(er[0].files.len(), 1);
         assert_eq!(er[0].total_bytes, 10);
@@ -693,7 +696,7 @@ mod tests {
     }
 
     #[test]
-    fn userdata_da_steam_pelo_root() {
+    fn steam_userdata_comes_from_the_root() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         let steam = t.path().join("Steam");
@@ -715,7 +718,7 @@ mod tests {
     }
 
     #[test]
-    fn refresh_pega_save_novo_e_esquece_apagado() {
+    fn refresh_finds_new_saves_and_drops_deleted_ones() {
         // Jogos que criam saves numerados e apagam autosaves antigos.
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
@@ -731,18 +734,18 @@ mod tests {
         assert_eq!(g.files.len(), 2);
         fs::remove_file(c.home.join("Saved Games/Hades II/Profile1.sav")).unwrap();
         touch(&c.home.join("Saved Games/Hades II/Profile3.sav"), 7);
-        let novo = refresh_files(&g);
-        let nomes: Vec<_> = novo
+        let fresh = refresh_files(&g);
+        let names: Vec<_> = fresh
             .files
             .iter()
             .map(|f| f.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
-        assert_eq!(nomes, ["Profile2.sav", "Profile3.sav"]);
-        assert_eq!(novo.total_bytes, 12);
+        assert_eq!(names, ["Profile2.sav", "Profile3.sav"]);
+        assert_eq!(fresh.total_bytes, 12);
     }
 
     #[test]
-    fn refresh_de_jogo_manual_relista_a_pasta() {
+    fn refresh_lists_the_folder_of_a_manual_game() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         let dir = t.path().join("Jogos/Meu/saves");
@@ -765,7 +768,7 @@ mod tests {
     }
 
     #[test]
-    fn jogo_do_manifesto_sem_loja_tambem_aparece() {
+    fn manifest_game_without_store_is_found() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         touch(&c.home.join("Saved Games/Hades II/Profile1.sav"), 5);
@@ -775,12 +778,12 @@ mod tests {
             .iter()
             .find(|g| g.name == "Hades II")
             .expect("Hades II");
-        assert_eq!(h.store, Store::SemLoja);
+        assert_eq!(h.store, Store::NoStore);
         assert_eq!(h.files.len(), 1);
     }
 
     #[test]
-    fn appid_vem_do_manifesto() {
+    fn app_id_comes_from_the_manifest() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         touch(&c.home.join("Saved Games/Hades II/Profile1.sav"), 5);
@@ -790,26 +793,26 @@ mod tests {
     }
 
     #[test]
-    fn jogo_sem_pasta_nao_aparece() {
+    fn game_without_folder_is_not_listed() {
         let t = tempfile::tempdir().unwrap();
         let r = scan(&ctx(t.path()), &manifest(), &[], &ScanOptions::default());
         assert!(!r.games.iter().any(|g| g.name == "Celeste"));
     }
 
     #[test]
-    fn emulador_pcsx2() {
+    fn finds_pcsx2() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         touch(&c.documents.join("PCSX2/memcards/Mcd001.ps2"), 8);
         let r = scan(&c, &manifest(), &[], &ScanOptions::default());
         let g = r.games.iter().find(|g| g.id == "pcsx2").expect("pcsx2");
-        assert_eq!(g.store, Store::Emulador);
-        assert_eq!(g.source, Source::Emulador);
+        assert_eq!(g.store, Store::Emulator);
+        assert_eq!(g.source, Source::Emulator);
         assert_eq!(g.files.len(), 1);
     }
 
     #[test]
-    fn emulador_portatil_por_extra_root() {
+    fn portable_emulator_comes_from_extra_roots() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         let mgba = t.path().join("Emuladores/mGBA");
@@ -827,7 +830,7 @@ mod tests {
     }
 
     #[test]
-    fn heuristica_pasta_desconhecida() {
+    fn unknown_folder_with_a_save_is_suggested() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         touch(&c.documents.join("My Games/JogoIndie/slot1.sav"), 3);
@@ -838,7 +841,7 @@ mod tests {
             .iter()
             .find(|g| g.name == "JogoIndie")
             .expect("JogoIndie");
-        assert_eq!(g.source, Source::Heuristica);
+        assert_eq!(g.source, Source::Heuristic);
         assert!(
             !r.games
                 .iter()
@@ -847,7 +850,7 @@ mod tests {
     }
 
     #[test]
-    fn heuristica_ignora_cache_de_webview() {
+    fn webview_cache_is_not_suggested() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         touch(
@@ -864,7 +867,7 @@ mod tests {
     }
 
     #[test]
-    fn regra_de_outra_loja_vale_sem_loja() {
+    fn rule_of_another_store_applies_without_store() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         let m = parse(
@@ -881,11 +884,11 @@ mod tests {
         touch(&c.local_app_data_low.join("Studio/Jogo X/123/slot.sav"), 3);
         let r = scan(&c, &m, &[], &ScanOptions::default());
         let g = r.games.iter().find(|g| g.name == "Jogo X").expect("Jogo X");
-        assert_eq!(g.source, Source::Manifesto);
+        assert_eq!(g.source, Source::Manifest);
     }
 
     #[test]
-    fn colchete_e_literal() {
+    fn brackets_are_literal() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         touch(&c.app_data.join("[Estudio] Jogo/Saves/a.sav"), 2);
@@ -905,7 +908,7 @@ mod tests {
     }
 
     #[test]
-    fn curinga_no_meio_do_caminho() {
+    fn wildcard_in_the_middle_of_the_path() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         touch(
@@ -951,22 +954,22 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn dir_cache_aceita_nome_curto_8_3() {
+    fn dir_cache_accepts_short_8_3_names() {
         let t = tempfile::tempdir().unwrap();
-        let longa = t.path().join("Pasta Com Nome Bem Comprido");
-        touch(&longa.join("slot.sav"), 1);
-        let curta = short_path(&longa);
-        if curta.file_name() == longa.file_name() {
+        let long_name = t.path().join("Pasta Com Nome Bem Comprido");
+        touch(&long_name.join("slot.sav"), 1);
+        let short_name = short_path(&long_name);
+        if short_name.file_name() == long_name.file_name() {
             eprintln!("nomes 8.3 desligados neste volume; teste sem efeito");
             return;
         }
         let mut cache = DirCache::default();
-        assert!(cache.exists(&curta.join("slot.sav")), "{curta:?}");
-        assert!(!cache.exists(&curta.join("outro.sav")));
+        assert!(cache.exists(&short_name.join("slot.sav")), "{short_name:?}");
+        assert!(!cache.exists(&short_name.join("outro.sav")));
     }
 
     #[test]
-    fn dir_cache_ignora_maiusculas() {
+    fn dir_cache_ignores_case() {
         let t = tempfile::tempdir().unwrap();
         touch(&t.path().join("Pasta/Arquivo.SAV"), 1);
         let mut cache = DirCache::default();
@@ -976,7 +979,7 @@ mod tests {
     }
 
     #[test]
-    fn heuristica_nao_repete_jogo_conhecido() {
+    fn known_game_is_not_suggested_again() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         touch(
@@ -991,33 +994,33 @@ mod tests {
             .filter(|g| g.name.contains("Hollow"))
             .collect();
         assert_eq!(hk.len(), 1, "{hk:?}");
-        assert_eq!(hk[0].source, Source::Manifesto);
+        assert_eq!(hk[0].source, Source::Manifest);
     }
 
     #[test]
-    fn nome_valido_e_aparado() {
+    fn valid_name_is_trimmed() {
         assert_eq!(
-            validar_nome_jogo("  Meu Jogo  "),
+            validate_game_name("  Meu Jogo  "),
             Ok("Meu Jogo".to_string())
         );
     }
 
     #[test]
-    fn nome_vazio_ou_espacos_recusado() {
-        assert!(validar_nome_jogo("").is_err());
-        assert!(validar_nome_jogo("    ").is_err());
+    fn empty_name_is_refused() {
+        assert!(validate_game_name("").is_err());
+        assert!(validate_game_name("    ").is_err());
     }
 
     #[test]
-    fn nome_com_81_caracteres_recusado() {
-        assert!(validar_nome_jogo(&"a".repeat(81)).is_err());
-        assert!(validar_nome_jogo(&"á".repeat(80)).is_ok());
+    fn name_with_81_characters_is_refused() {
+        assert!(validate_game_name(&"a".repeat(81)).is_err());
+        assert!(validate_game_name(&"á".repeat(80)).is_ok());
     }
 
     #[test]
-    fn nome_com_quebra_de_linha_recusado() {
+    fn name_with_line_break_is_refused() {
         assert!(
-            validar_nome_jogo(
+            validate_game_name(
                 "Meu
 Jogo"
             )
@@ -1026,7 +1029,7 @@ Jogo"
     }
 
     #[test]
-    fn jogo_manual() {
+    fn finds_a_manual_game() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         let dir = t.path().join("Jogos/MeuJogo/saves");
@@ -1048,7 +1051,7 @@ Jogo"
     }
 
     #[test]
-    fn last_modified_e_o_arquivo_mais_novo() {
+    fn last_modified_is_the_newest_file() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         let dir = t.path().join("Jogos/MeuJogo/saves");
@@ -1056,10 +1059,10 @@ Jogo"
         touch(&dir.join("novo.sav"), 1);
         let base =
             std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_790_000_000);
-        let set = |nome: &str, s: u64| {
+        let set = |name: &str, s: u64| {
             fs::File::options()
                 .write(true)
-                .open(dir.join(nome))
+                .open(dir.join(name))
                 .unwrap()
                 .set_modified(base + std::time::Duration::from_secs(s))
                 .unwrap();
@@ -1076,12 +1079,12 @@ Jogo"
         };
         let r = scan(&c, &manifest(), &[], &opts);
         let g = r.games.iter().find(|g| g.id == "meu-jogo").unwrap();
-        let esperado: DateTime<Utc> = (base + std::time::Duration::from_secs(3600)).into();
-        assert_eq!(g.last_modified, Some(esperado));
+        let expected: DateTime<Utc> = (base + std::time::Duration::from_secs(3600)).into();
+        assert_eq!(g.last_modified, Some(expected));
     }
 
     #[test]
-    fn acima_do_limite() {
+    fn game_over_the_limit_is_separated() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         touch(&c.home.join("Saved Games/Hades II/Profile1.sav"), 2000);
@@ -1091,7 +1094,7 @@ Jogo"
     }
 
     #[test]
-    fn game_id_de_nome_sem_letras_latinas_nao_fica_vazio() {
+    fn id_of_a_name_without_latin_letters_is_not_empty() {
         let a = game_id("Звёздный путь");
         let b = game_id("星のカービィ");
         assert!(a.starts_with("jogo-") && a.len() > 5, "{a}");
@@ -1101,7 +1104,7 @@ Jogo"
     }
 
     #[test]
-    fn ids_repetidos_sao_desambiguados() {
+    fn repeated_ids_are_told_apart() {
         let t = tempfile::tempdir().unwrap();
         let c = ctx(t.path());
         touch(&c.app_data.join("KlausA/s.sav"), 1);
@@ -1130,7 +1133,7 @@ Jogo"
     }
 
     #[test]
-    fn game_id_sem_acento() {
+    fn game_id_has_no_accents() {
         assert_eq!(game_id("Pokémon Emerald"), "pokemon-emerald");
         assert_eq!(game_id("Baldur's Gate 3"), "baldurs-gate-3");
         assert_eq!(
@@ -1140,7 +1143,7 @@ Jogo"
     }
 
     #[test]
-    fn caminho_sem_ascii_funciona() {
+    fn non_ascii_path_works() {
         let t = tempfile::tempdir().unwrap();
         let mut c = ctx(t.path());
         c.home = t.path().join("Users/João");
@@ -1151,11 +1154,11 @@ Jogo"
 }
 
 #[cfg(test)]
-mod pc_real {
+mod real_pc {
     /// `SAVESGG_MANIFEST=<arquivo> cargo test --release -- --ignored varre_pc_real --nocapture`
     #[test]
     #[ignore]
-    fn varre_pc_real() {
+    fn scans_this_pc() {
         let path = std::env::var("SAVESGG_MANIFEST").expect("defina SAVESGG_MANIFEST");
         let m = crate::manifest::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
         let ctx = crate::paths::PathContext::from_system();

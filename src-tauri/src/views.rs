@@ -42,17 +42,17 @@ fn provider_name(p: SyncProvider) -> &'static str {
 
 pub fn protection_label(p: &Protection) -> String {
     match p {
-        Protection::NuvemDaLoja(s) => match s {
+        Protection::StoreCloud(s) => match s {
             Store::Steam => "Steam Cloud",
             Store::Epic => "Epic Cloud",
             Store::Gog => "GOG Cloud",
             Store::Xbox => "Xbox Cloud",
-            Store::Emulador | Store::SemLoja => "Nuvem da loja",
+            Store::Emulator | Store::NoStore => "Nuvem da loja",
         }
         .to_string(),
-        Protection::NuvemNaoConfirmada => "Nuvem não confirmada".to_string(),
+        Protection::UnconfirmedCloud => "Nuvem não confirmada".to_string(),
         Protection::SyncedFolder(p) => format!("Pasta do {}", provider_name(*p)),
-        Protection::BackupDoApp(_) => "Backup do SavesGG".to_string(),
+        Protection::AppBackup(_) => "Backup do SavesGG".to_string(),
     }
 }
 
@@ -120,7 +120,7 @@ mod tests {
             save_roots: vec![root],
             total_bytes: 2048,
             cloud: CloudFlags::default(),
-            source: Source::Manifesto,
+            source: Source::Manifest,
             exe_hint: None,
             base: None,
             root: None,
@@ -134,13 +134,13 @@ mod tests {
     #[test]
     fn game_view_contrai_caminhos() {
         let a = Assessment {
-            priority: Priority::Alta,
+            priority: Priority::High,
             protections: vec![],
         };
         let v = game_view(&game(), &a, &ctx(), None, false, false);
         assert_eq!(v.save_roots, vec!["<winAppData>/EldenRing".to_string()]);
         assert_eq!(v.files, 2);
-        assert_eq!(v.priority, Priority::Alta);
+        assert_eq!(v.priority, Priority::High);
         assert!(!v.grande);
     }
 
@@ -148,11 +148,11 @@ mod tests {
     fn rotulos_de_protecao_em_portugues() {
         let d = Utc.with_ymd_and_hms(2026, 11, 20, 0, 0, 0).unwrap();
         assert_eq!(
-            protection_label(&Protection::NuvemDaLoja(Store::Steam)),
+            protection_label(&Protection::StoreCloud(Store::Steam)),
             "Steam Cloud"
         );
         assert_eq!(
-            protection_label(&Protection::NuvemNaoConfirmada),
+            protection_label(&Protection::UnconfirmedCloud),
             "Nuvem não confirmada"
         );
         assert_eq!(
@@ -160,7 +160,7 @@ mod tests {
             "Pasta do OneDrive"
         );
         assert_eq!(
-            protection_label(&Protection::BackupDoApp(d)),
+            protection_label(&Protection::AppBackup(d)),
             "Backup do SavesGG"
         );
     }
@@ -168,7 +168,7 @@ mod tests {
     #[test]
     fn game_view_tem_capa() {
         let a = Assessment {
-            priority: Priority::Alta,
+            priority: Priority::High,
             protections: vec![],
         };
         let mut g = game();
@@ -193,7 +193,7 @@ mod tests {
     fn last_backup_em_rfc3339() {
         let d = Utc.with_ymd_and_hms(2026, 11, 20, 21, 40, 5).unwrap();
         let a = Assessment {
-            priority: Priority::Baixa,
+            priority: Priority::Low,
             protections: vec![],
         };
         let v = game_view(&game(), &a, &ctx(), Some(d), true, true);
