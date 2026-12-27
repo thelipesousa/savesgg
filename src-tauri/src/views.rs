@@ -23,10 +23,8 @@ pub struct GameView {
     pub last_backup: Option<String>,
     pub save_roots: Vec<String>,
     /// Acima do limite de 2 GB: pede confirmação.
-    #[serde(rename = "grande")]
     pub large: bool,
     /// Possível save (heurística) já confirmado pelo usuário.
-    #[serde(rename = "confirmado")]
     pub confirmed: bool,
     /// Capa no CDN da Steam (a interface cai no cartão com a inicial se falhar).
     pub cover_url: Option<String>,

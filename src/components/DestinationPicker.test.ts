@@ -7,7 +7,7 @@ const dests: Destination[] = [
   {
     id: "sync:c:/users/ana/onedrive",
     label: "OneDrive",
-    kind: { tipo: "pasta_sincronizada", provedor: "one_drive" },
+    kind: { type: "synced_folder", provider: "one_drive" },
     root: "C:/Users/Ana/OneDrive/SavesGG Backups",
     available: true,
     free_bytes: null,
@@ -16,7 +16,7 @@ const dests: Destination[] = [
   {
     id: "disco:abcd1234",
     label: "PENDRIVE (E:)",
-    kind: { tipo: "disco_removivel" },
+    kind: { type: "removable_drive" },
     root: "E:/",
     available: false,
     free_bytes: 1_000_000,
@@ -25,45 +25,45 @@ const dests: Destination[] = [
 ];
 
 describe("DestinationPicker", () => {
-  test("destino indisponível vem desabilitado", () => {
+  test("an unavailable destination is disabled", () => {
     render(DestinationPicker, { destinations: dests, preselected: [], onconfirm: vi.fn(), oncancel: vi.fn(), onaddfolder: vi.fn() });
     const pen = screen.getByRole("checkbox", { name: /PENDRIVE/ }) as HTMLInputElement;
     expect(pen.disabled).toBe(true);
   });
 
-  test("sem destinos automáticos, nada vem marcado e Copiar fica desabilitado", () => {
+  test("nothing is checked and copying is disabled without automatic destinations", () => {
     render(DestinationPicker, { destinations: dests, preselected: [], onconfirm: vi.fn(), oncancel: vi.fn(), onaddfolder: vi.fn() });
     const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
     expect(boxes.every((b) => !b.checked)).toBe(true);
     expect((screen.getByRole("button", { name: /Copiar/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  test("marcar um destino habilita Copiar e envia os ids", async () => {
+  test("checking a destination enables copying and sends the ids", async () => {
     const onconfirm = vi.fn();
     render(DestinationPicker, { destinations: dests, preselected: [], onconfirm, oncancel: vi.fn(), onaddfolder: vi.fn() });
     await fireEvent.click(screen.getByRole("checkbox", { name: /OneDrive/ }));
-    const copiar = screen.getByRole("button", { name: /Copiar/ }) as HTMLButtonElement;
-    expect(copiar.disabled).toBe(false);
-    await fireEvent.click(copiar);
+    const copy = screen.getByRole("button", { name: /Copiar/ }) as HTMLButtonElement;
+    expect(copy.disabled).toBe(false);
+    await fireEvent.click(copy);
     expect(onconfirm).toHaveBeenCalledWith(["sync:c:/users/ana/onedrive"]);
   });
 
-  test("destinos pré-selecionados vêm marcados", () => {
+  test("preselected destinations are checked", () => {
     render(DestinationPicker, { destinations: dests, preselected: ["sync:c:/users/ana/onedrive"], onconfirm: vi.fn(), oncancel: vi.fn(), onaddfolder: vi.fn() });
     expect((screen.getByRole("checkbox", { name: /OneDrive/ }) as HTMLInputElement).checked).toBe(true);
   });
 
-  test("avisa quando o app da nuvem está fechado", () => {
-    const fechado = [{ ...dests[0], cliente_ativo: false }, dests[1]];
-    render(DestinationPicker, { destinations: fechado, preselected: [], onconfirm: vi.fn(), oncancel: vi.fn(), onaddfolder: vi.fn() });
+  test("warns when the cloud app is closed", () => {
+    const closed = [{ ...dests[0], client_running: false }, dests[1]];
+    render(DestinationPicker, { destinations: closed, preselected: [], onconfirm: vi.fn(), oncancel: vi.fn(), onaddfolder: vi.fn() });
     expect(
       screen.getByText("O OneDrive não está aberto: os backups ficam na pasta, mas só sobem quando ele abrir."),
     ).toBeTruthy();
   });
 
-  test("sem aviso quando o app da nuvem está aberto", () => {
-    const aberto = [{ ...dests[0], cliente_ativo: true }, dests[1]];
-    render(DestinationPicker, { destinations: aberto, preselected: [], onconfirm: vi.fn(), oncancel: vi.fn(), onaddfolder: vi.fn() });
+  test("gives no warning when the cloud app is open", () => {
+    const isOpen = [{ ...dests[0], client_running: true }, dests[1]];
+    render(DestinationPicker, { destinations: isOpen, preselected: [], onconfirm: vi.fn(), oncancel: vi.fn(), onaddfolder: vi.fn() });
     expect(screen.queryByText(/não está aberto/)).toBeNull();
   });
 });

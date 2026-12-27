@@ -15,12 +15,9 @@ pub const MAX_BYTES_PER_GAME: u64 = 2 * 1024 * 1024 * 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
-    #[serde(rename = "manifesto")]
     Manifest,
-    #[serde(rename = "emulador")]
     Emulator,
     /// Mostrado como "Possível save — confirmar".
-    #[serde(rename = "heuristica")]
     Heuristic,
     Manual,
 }

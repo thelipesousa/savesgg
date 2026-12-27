@@ -19,7 +19,6 @@ pub struct SettingsView {
     pub game_view: String,
     pub wizard_done: bool,
     /// Rodando do pendrive: a tela esconde "Iniciar com o Windows".
-    #[serde(rename = "portatil")]
     pub portable: bool,
 }
 

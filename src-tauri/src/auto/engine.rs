@@ -28,7 +28,7 @@ pub fn spawn(app: AppHandle) {
             let state = app.state::<AppState>();
             match crate::commands::scan::run_scan_blocking(&state) {
                 Ok(views) => {
-                    let _ = app.emit("varredura-concluida", &views);
+                    let _ = app.emit("scan-finished", &views);
                 }
                 Err(e) => publish(&app, |s| s.last_error = Some(e)),
             }

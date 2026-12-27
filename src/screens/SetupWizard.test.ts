@@ -5,22 +5,22 @@ const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
 
-import Assistente from "./Assistente.svelte";
+import SetupWizard from "./SetupWizard.svelte";
 import App from "../App.svelte";
 
-const jogo = (id: string, priority: string) => ({
-  id, name: id, store: "steam", source: "manifesto", priority, protections: [], files: 1,
-  total_bytes: 1, last_backup: null, save_roots: [], grande: false, confirmado: false, cover_url: null,
+const game = (id: string, priority: string) => ({
+  id, name: id, store: "steam", source: "manifest", priority, protections: [], files: 1,
+  total_bytes: 1, last_backup: null, save_roots: [], large: false, confirmed: false, cover_url: null,
 });
 const onedrive = {
-  id: "sync:c:/users/ana/onedrive", label: "OneDrive", kind: { tipo: "pasta_sincronizada", provedor: "one_drive" },
+  id: "sync:c:/users/ana/onedrive", label: "OneDrive", kind: { type: "synced_folder", provider: "one_drive" },
   root: "C:/Users/Ana/OneDrive/SavesGG Backups", available: true, free_bytes: null, has_backup: false,
 };
 
-function responder(dests: unknown[] = [onedrive], wizardDone = false) {
+function reply(dests: unknown[] = [onedrive], wizardDone = false) {
   invoke.mockImplementation((cmd: string) => {
     if (cmd === "scan")
-      return Promise.resolve([jogo("a", "baixa"), jogo("b", "alta"), jogo("c", "alta"), jogo("d", "media")]);
+      return Promise.resolve([game("a", "low"), game("b", "high"), game("c", "high"), game("d", "medium")]);
     if (cmd === "list_destinations_cmd") return Promise.resolve(dests);
     if (cmd === "get_settings")
       return Promise.resolve({ auto_destinations: [], autostart: true, auto_paused: false, keep_versions: 10, theme: "gamer", game_view: "lista", wizard_done: wizardDone });
@@ -30,11 +30,11 @@ function responder(dests: unknown[] = [onedrive], wizardDone = false) {
 
 beforeEach(() => invoke.mockReset());
 
-describe("Assistente", () => {
-  test("fluxo completo", async () => {
-    responder();
+describe("SetupWizard", () => {
+  test("full flow", async () => {
+    reply();
     const onfinish = vi.fn();
-    render(Assistente, { onfinish });
+    render(SetupWizard, { onfinish });
     await fireEvent.click(screen.getByRole("button", { name: /Começar/ }));
     expect(await screen.findByText(/1 já protegido/)).toBeTruthy();
     expect(screen.getByText(/2 sem cópia fora do PC/)).toBeTruthy();
@@ -53,16 +53,16 @@ describe("Assistente", () => {
     expect(invoke).toHaveBeenCalledWith("set_theme", { theme: "pastel" });
   });
 
-  test("mantém os destinos de quem já tinha configurado", async () => {
+  test("keeps the destinations of who had already set them", async () => {
     invoke.mockImplementation((cmd: string) => {
-      if (cmd === "scan") return Promise.resolve([jogo("a", "alta")]);
+      if (cmd === "scan") return Promise.resolve([game("a", "high")]);
       if (cmd === "list_destinations_cmd") return Promise.resolve([onedrive]);
       if (cmd === "get_settings")
         return Promise.resolve({ auto_destinations: ["sync:c:/users/ana/onedrive", "disco:00000001"], autostart: true,
           auto_paused: false, keep_versions: 10, theme: "gamer", game_view: "lista", wizard_done: false });
       return Promise.resolve(null);
     });
-    render(Assistente, { onfinish: vi.fn() });
+    render(SetupWizard, { onfinish: vi.fn() });
     await fireEvent.click(screen.getByRole("button", { name: /Começar/ }));
     await screen.findByText(/sem cópia fora do PC/);
     await fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
@@ -73,9 +73,9 @@ describe("Assistente", () => {
     );
   });
 
-  test("sem destino mostra aviso e deixa seguir", async () => {
-    responder([]);
-    render(Assistente, { onfinish: vi.fn() });
+  test("warns and goes on without a destination", async () => {
+    reply([]);
+    render(SetupWizard, { onfinish: vi.fn() });
     await fireEvent.click(screen.getByRole("button", { name: /Começar/ }));
     await screen.findByText(/1 já protegido/);
     await fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
@@ -85,10 +85,10 @@ describe("Assistente", () => {
     );
   });
 
-  test("pular conclui", async () => {
-    responder();
+  test("skipping finishes", async () => {
+    reply();
     const onfinish = vi.fn();
-    render(Assistente, { onfinish });
+    render(SetupWizard, { onfinish });
     await fireEvent.click(screen.getByRole("button", { name: /Pular configuração/ }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("complete_wizard"));
     expect(onfinish).toHaveBeenCalled();
@@ -96,14 +96,14 @@ describe("Assistente", () => {
 });
 
 describe("App", () => {
-  test("mostra o assistente quando não foi concluído", async () => {
-    responder([onedrive], false);
+  test("shows the wizard when it was not finished", async () => {
+    reply([onedrive], false);
     render(App);
     expect(await screen.findByRole("heading", { name: /Bem-vindo ao SavesGG/ })).toBeTruthy();
   });
 
-  test("mostra o menu quando já foi concluído", async () => {
-    responder([onedrive], true);
+  test("shows the menu when it was finished", async () => {
+    reply([onedrive], true);
     render(App);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("get_settings"));
     expect(screen.getByRole("navigation", { name: "Menu principal" })).toBeTruthy();

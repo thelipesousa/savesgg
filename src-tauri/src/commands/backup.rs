@@ -16,7 +16,7 @@ use crate::state::AppState;
 pub struct BackupResultView {
     pub game_id: String,
     pub destination_id: String,
-    /// "criado" | "sem_mudanca" | "erro"
+    /// "created" | "unchanged" | "error"
     pub status: &'static str,
     pub message: Option<String>,
 }
@@ -44,7 +44,7 @@ pub fn backup_blocking(
             out.push(BackupResultView {
                 game_id: String::new(),
                 destination_id: d.id.clone(),
-                status: "erro",
+                status: "error",
                 message: Some(e.to_string()),
             });
             continue;
@@ -58,9 +58,9 @@ pub fn backup_blocking(
             let g = savesgg_core::scan::refresh_files(g);
             let r = backup_game(&g, &data.ctx, &d.root, cfg.keep_for(id), Utc::now());
             let (status, message) = match r {
-                Ok(BackupOutcome::Created(_)) => ("criado", None),
-                Ok(BackupOutcome::Unchanged) => ("sem_mudanca", None),
-                Err(e) => ("erro", Some(e.to_string())),
+                Ok(BackupOutcome::Created(_)) => ("created", None),
+                Ok(BackupOutcome::Unchanged) => ("unchanged", None),
+                Err(e) => ("error", Some(e.to_string())),
             };
             out.push(BackupResultView {
                 game_id: id.clone(),

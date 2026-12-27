@@ -8,16 +8,12 @@ use serde::{Deserialize, Serialize};
 pub const CLOUD_FOLDER: &str = "SavesGG Backups";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(tag = "tipo", content = "provedor", rename_all = "snake_case")]
+#[serde(tag = "type", content = "provider", rename_all = "snake_case")]
 pub enum DestinationKind {
-    #[serde(rename = "pasta_sincronizada")]
     SyncedFolder(SyncProvider),
-    #[serde(rename = "disco_removivel")]
     RemovableDrive,
-    #[serde(rename = "pasta_local")]
     LocalFolder,
     /// Conta de nuvem conectada pelo app; a `root` é a pasta local de preparação.
-    #[serde(rename = "nuvem")]
     Cloud(crate::cloud::CloudProvider),
 }
 
@@ -32,7 +28,6 @@ pub struct Destination {
     pub free_bytes: Option<u64>,
     pub has_backup: bool,
     /// Só pastas sincronizadas: o app da nuvem está aberto (sem ele nada sobe).
-    #[serde(rename = "cliente_ativo")]
     pub client_running: Option<bool>,
 }
 

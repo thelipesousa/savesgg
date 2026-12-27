@@ -316,17 +316,17 @@
   {/if}
 
   {#if successMessage}
-    <div class="cartao status-ok" role="status">
+    <div class="card status-ok" role="status">
       {successMessage}
     </div>
   {/if}
 
-  <section class="cartao step-card" aria-labelledby="source-heading">
+  <section class="card step-card" aria-labelledby="source-heading">
     <h2 id="source-heading">1. Save do PS5</h2>
-    <div class="acoes">
+    <div class="actions">
       <button
         type="button"
-        class="botao-secundario"
+        class="secondary-button"
         disabled={actionBusy}
         onclick={() => handlePickSource(false)}
       >
@@ -334,7 +334,7 @@
       </button>
       <button
         type="button"
-        class="botao-secundario"
+        class="secondary-button"
         disabled={actionBusy}
         onclick={() => handlePickSource(true)}
       >
@@ -353,7 +353,7 @@
     {/if}
   </section>
 
-  <section class="cartao step-card" aria-labelledby="saves-heading">
+  <section class="card step-card" aria-labelledby="saves-heading">
     <h2 id="saves-heading">2. Escolha os saves</h2>
 
     {#if inspecting}
@@ -408,7 +408,7 @@
     {/if}
   </section>
 
-  <fieldset class="cartao step-card target-fieldset">
+  <fieldset class="card step-card target-fieldset">
     <legend class="fieldset-legend">3. Para onde vai</legend>
     <div class="target-options">
       <label class="target-option" class:selected={selectedTarget === "vodka"}>
@@ -454,7 +454,7 @@
       </div>
       <button
         type="button"
-        class="botao-secundario"
+        class="secondary-button"
         disabled={actionBusy}
         onclick={handlePickTargetFolder}
       >
@@ -463,11 +463,11 @@
     </div>
   </fieldset>
 
-  <div class="acoes convert-bar">
+  <div class="actions convert-bar">
     <p class="muted safety-note">Antes de gravar, guardamos uma cópia dos saves atuais. Você pode desfazer depois.</p>
     <button
       type="button"
-      class="botao-primario"
+      class="primary-button"
       disabled={!canConvert}
       onclick={handleConvertClick}
     >
@@ -476,7 +476,7 @@
   </div>
 
   {#if conversions.length > 0}
-    <section class="cartao step-card" aria-labelledby="history-heading">
+    <section class="card step-card" aria-labelledby="history-heading">
       <h2 id="history-heading">Conversões feitas</h2>
       <ul class="history-list">
         {#each conversions as conv (conv.id)}
@@ -484,10 +484,10 @@
             <span>{formatDateTime(conv.created_at)}</span>
             <span class="chip">{targetLabel(conv.target)}</span>
             <span class="mono muted">{conv.slots.join(", ")}</span>
-            <span class="espaco"></span>
+            <span class="spacer"></span>
             <button
               type="button"
-              class="botao-secundario compact-button"
+              class="secondary-button compact-button"
               disabled={actionBusy}
               onclick={() => handleOpenUndo(conv)}
             >
@@ -501,7 +501,7 @@
 </div>
 
 {#if confirmReplaceOpen}
-  <div class="modal-fundo">
+  <div class="modal-backdrop">
     <div
       class="modal"
       role="dialog"
@@ -516,11 +516,11 @@
         Uma cópia é guardada antes e você pode desfazer depois.
       </p>
       <p class="mono muted">{replacingSaves.map((s) => s.slot).join(", ")}</p>
-      <div class="acoes modal-actions">
-        <span class="espaco"></span>
+      <div class="actions modal-actions">
+        <span class="spacer"></span>
         <button
           type="button"
-          class="botao-secundario"
+          class="secondary-button"
           bind:this={replaceCancelButton}
           disabled={actionBusy}
           onclick={() => (confirmReplaceOpen = false)}
@@ -529,7 +529,7 @@
         </button>
         <button
           type="button"
-          class="botao-primario"
+          class="primary-button"
           disabled={actionBusy}
           onclick={executeConvert}
         >
@@ -541,7 +541,7 @@
 {/if}
 
 {#if undoModal}
-  <div class="modal-fundo">
+  <div class="modal-backdrop">
     <div
       class="modal"
       role="dialog"
@@ -571,11 +571,11 @@
         <p>Os saves voltam ao estado anterior à conversão.</p>
       {/if}
 
-      <div class="acoes modal-actions">
-        <span class="espaco"></span>
+      <div class="actions modal-actions">
+        <span class="spacer"></span>
         <button
           type="button"
-          class="botao-secundario"
+          class="secondary-button"
           bind:this={undoCancelButton}
           disabled={actionBusy}
           onclick={() => (undoModal = null)}
@@ -584,7 +584,7 @@
         </button>
         <button
           type="button"
-          class="botao-perigo"
+          class="danger-button"
           disabled={actionBusy}
           onclick={handleConfirmUndo}
         >
@@ -634,9 +634,9 @@
   }
 
   .notice-box {
-    background: var(--superficie-2);
-    border: 1px solid var(--aviso);
-    border-radius: var(--raio-pequeno);
+    background: var(--surface-2);
+    border: 1px solid var(--warning);
+    border-radius: var(--radius-small);
     padding: 12px 14px;
     display: grid;
     gap: 10px;
@@ -661,15 +661,15 @@
     align-items: flex-start;
     gap: 10px;
     padding: 12px 14px;
-    background: var(--superficie-2);
-    border: 1px solid var(--borda);
-    border-radius: var(--raio-pequeno);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
     cursor: pointer;
   }
 
   .target-option.selected {
-    border-color: var(--destaque);
-    background: var(--destaque-fundo);
+    border-color: var(--accent);
+    background: var(--accent-bg);
   }
 
   .target-copy {
@@ -712,9 +712,9 @@
   }
 
   .save-item {
-    background: var(--superficie-2);
-    border: 1px solid var(--borda);
-    border-radius: var(--raio-pequeno);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
     padding: 10px 14px;
   }
 
@@ -759,13 +759,13 @@
   }
 
   .chip-warning {
-    color: var(--aviso);
-    border-color: var(--aviso);
+    color: var(--warning);
+    border-color: var(--warning);
   }
 
   .chip-danger {
-    color: var(--alerta);
-    border-color: var(--alerta);
+    color: var(--danger);
+    border-color: var(--danger);
   }
 
   .convert-bar {
@@ -789,7 +789,7 @@
     align-items: center;
     gap: 10px;
     padding: 8px 0;
-    border-bottom: 1px solid var(--borda);
+    border-bottom: 1px solid var(--border);
   }
 
   .history-item:last-child {
@@ -798,7 +798,7 @@
   }
 
   .error-text {
-    color: var(--alerta);
+    color: var(--danger);
     margin: 0;
   }
 

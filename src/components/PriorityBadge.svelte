@@ -3,14 +3,14 @@
 
   let { priority }: { priority: Priority } = $props();
 
-  const texto: Record<Priority, string> = {
-    alta: "Prioridade alta",
-    media: "Prioridade média",
-    baixa: "Prioridade baixa",
+  const text: Record<Priority, string> = {
+    high: "Prioridade alta",
+    medium: "Prioridade média",
+    low: "Prioridade baixa",
   };
 </script>
 
-<span class="badge {priority}">{texto[priority]}</span>
+<span class="badge {priority}">{text[priority]}</span>
 
 <style>
   .badge {
@@ -20,16 +20,16 @@
     font-size: 0.8em;
     font-weight: 600;
   }
-  .alta {
-    background: var(--alerta-fundo);
-    color: var(--alerta);
+  .high {
+    background: var(--danger-bg);
+    color: var(--danger);
   }
-  .media {
-    background: var(--aviso-fundo);
-    color: var(--aviso);
+  .medium {
+    background: var(--warning-bg);
+    color: var(--warning);
   }
-  .baixa {
-    background: var(--ok-fundo);
+  .low {
+    background: var(--ok-bg);
     color: var(--ok);
   }
 </style>

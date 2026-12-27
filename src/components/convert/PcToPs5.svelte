@@ -259,7 +259,7 @@
   {/if}
 
   {#if successMessage}
-    <div class="cartao status-ok" role="status">
+    <div class="card status-ok" role="status">
       <p>
         {successMessage.count === 1
           ? `1 save pronto em ${successMessage.folder}.`
@@ -271,7 +271,7 @@
     </div>
   {/if}
 
-  <fieldset class="cartao step-card target-fieldset">
+  <fieldset class="card step-card target-fieldset">
     <legend class="fieldset-legend">1. Saves do PC</legend>
     <div class="target-options">
       <label class="target-option" class:selected={selectedTarget === "vodka"}>
@@ -315,7 +315,7 @@
       </div>
       <button
         type="button"
-        class="botao-secundario"
+        class="secondary-button"
         disabled={actionBusy}
         onclick={handlePickTargetFolder}
       >
@@ -324,16 +324,16 @@
     </div>
   </fieldset>
 
-  <section class="cartao step-card" aria-labelledby="ps5-heading">
+  <section class="card step-card" aria-labelledby="ps5-heading">
     <h2 id="ps5-heading">2. Seu save do PS5</h2>
     <div class="source-row">
       {#if sourceName}
         <span class="mono source-name">{sourceName}</span>
-        <button type="button" class="botao-secundario" disabled={actionBusy} onclick={handlePickSource}>
+        <button type="button" class="secondary-button" disabled={actionBusy} onclick={handlePickSource}>
           Trocar arquivo
         </button>
       {:else}
-        <button type="button" class="botao-secundario" disabled={actionBusy} onclick={handlePickSource}>
+        <button type="button" class="secondary-button" disabled={actionBusy} onclick={handlePickSource}>
           Escolher zip
         </button>
       {/if}
@@ -345,12 +345,12 @@
     {/if}
   </section>
 
-  <section class="cartao step-card" aria-labelledby="pick-heading">
+  <section class="card step-card" aria-labelledby="pick-heading">
     <div class="heading-row">
       <h2 id="pick-heading">3. Escolha os saves</h2>
       <button
         type="button"
-        class="botao-secundario compact-button"
+        class="secondary-button compact-button"
         disabled={actionBusy || loading}
         onclick={handleReload}
       >
@@ -411,16 +411,16 @@
     {/if}
   </section>
 
-  <div class="acoes convert-bar">
+  <div class="actions convert-bar">
     <p class="muted safety-note">Seus saves do PC não são alterados.</p>
-    <button type="button" class="botao-primario" disabled={!canExport} onclick={handleExportClick}>
+    <button type="button" class="primary-button" disabled={!canExport} onclick={handleExportClick}>
       Gerar arquivos para o PS5
     </button>
   </div>
 </div>
 
 {#if confirmOpen}
-  <div class="modal-fundo">
+  <div class="modal-backdrop">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="older-modal-title">
       <h2 id="older-modal-title">Trocar progresso mais novo do PS5?</h2>
       <p>
@@ -430,18 +430,18 @@
         Se você enviar estes arquivos, o progresso mais novo do PS5 será trocado pelo mais antigo do PC.
       </p>
       <p class="mono muted">{olderSelected.map((r) => r.slot).join(", ")}</p>
-      <div class="acoes modal-actions">
-        <span class="espaco"></span>
+      <div class="actions modal-actions">
+        <span class="spacer"></span>
         <button
           type="button"
-          class="botao-secundario"
+          class="secondary-button"
           bind:this={cancelButton}
           disabled={actionBusy}
           onclick={() => (confirmOpen = false)}
         >
           Cancelar
         </button>
-        <button type="button" class="botao-primario" disabled={actionBusy} onclick={executeExport}>
+        <button type="button" class="primary-button" disabled={actionBusy} onclick={executeExport}>
           Gerar mesmo assim
         </button>
       </div>
@@ -503,14 +503,14 @@
     justify-content: space-between;
     gap: 10px;
     padding: 10px 14px;
-    background: var(--superficie-2);
-    border: 1px solid var(--borda);
-    border-radius: var(--raio-pequeno);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
   }
 
   /* O botão fica sobre uma superfície da mesma cor dele. */
-  .source-row .botao-secundario {
-    background: var(--superficie);
+  .source-row .secondary-button {
+    background: var(--surface);
   }
 
   .source-name {
@@ -529,15 +529,15 @@
     align-items: flex-start;
     gap: 10px;
     padding: 12px 14px;
-    background: var(--superficie-2);
-    border: 1px solid var(--borda);
-    border-radius: var(--raio-pequeno);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
     cursor: pointer;
   }
 
   .target-option.selected {
-    border-color: var(--destaque);
-    background: var(--destaque-fundo);
+    border-color: var(--accent);
+    background: var(--accent-bg);
   }
 
   .target-copy {
@@ -552,13 +552,13 @@
   }
 
   .chip-warning {
-    color: var(--aviso);
-    border-color: var(--aviso);
+    color: var(--warning);
+    border-color: var(--warning);
   }
 
   .chip-danger {
-    color: var(--alerta);
-    border-color: var(--alerta);
+    color: var(--danger);
+    border-color: var(--danger);
   }
 
   .folder-row {
@@ -587,9 +587,9 @@
   }
 
   .save-item {
-    background: var(--superficie-2);
-    border: 1px solid var(--borda);
-    border-radius: var(--raio-pequeno);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
     padding: 10px 14px;
   }
 
@@ -658,7 +658,7 @@
   }
 
   .error-text {
-    color: var(--alerta);
+    color: var(--danger);
     margin: 0;
   }
 

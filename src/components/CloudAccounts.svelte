@@ -21,7 +21,7 @@
       .catch(() => (available = false));
   });
 
-  const accounts = $derived(destinations.filter((d) => d.kind.tipo === "nuvem"));
+  const accounts = $derived(destinations.filter((d) => d.kind.type === "cloud"));
 
   function statusOf(id: string): CloudStatus | undefined {
     return status.find((s) => s.destination_id === id);
@@ -84,53 +84,53 @@
   }
 </script>
 
-<div class="contas">
+<div class="accounts">
   {#each accounts as d (d.id)}
     {@const s = statusOf(d.id)}
-    <div class="conta">
-      <span class="icone" aria-hidden="true">☁️</span>
+    <div class="account">
+      <span class="icon" aria-hidden="true">☁️</span>
       <span class="info">
         <strong>{d.label}</strong>
-        <span class:aviso={s?.needs_login || !!s?.error} class="muted">{statusText(s)}</span>
+        <span class:warning={s?.needs_login || !!s?.error} class="muted">{statusText(s)}</span>
       </span>
       {#if s?.needs_login}
-        <button type="button" class="botao-secundario" onclick={signIn} disabled={signingIn || !available}>
+        <button type="button" class="secondary-button" onclick={signIn} disabled={signingIn || !available}>
           Entrar de novo
         </button>
       {:else}
-        <button type="button" class="botao-secundario" onclick={uploadNow} disabled={!s?.pending}>
+        <button type="button" class="secondary-button" onclick={uploadNow} disabled={!s?.pending}>
           Enviar agora
         </button>
       {/if}
-      <button type="button" class="botao-secundario" aria-label={`Sair de ${emailOf(d)}`} onclick={() => signOut(d)}>
+      <button type="button" class="secondary-button" aria-label={`Sair de ${emailOf(d)}`} onclick={() => signOut(d)}>
         Sair
       </button>
     </div>
   {/each}
 
   {#if signingIn}
-    <div class="acoes">
+    <div class="actions">
       <p class="muted" role="status">Termine o login no navegador…</p>
-      <button type="button" class="botao-secundario" onclick={cancel}>Cancelar</button>
+      <button type="button" class="secondary-button" onclick={cancel}>Cancelar</button>
     </div>
   {/if}
-  <div class="acoes">
-    <button type="button" class="botao-secundario" onclick={signIn} disabled={signingIn || available !== true}>
+  <div class="actions">
+    <button type="button" class="secondary-button" onclick={signIn} disabled={signingIn || available !== true}>
       Entrar com Google (Drive)
     </button>
   </div>
   {#if available === false}
     <p class="muted">Login na nuvem indisponível nesta versão</p>
   {/if}
-  {#if error}<p class="erro" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
 </div>
 
 <style>
-  .contas {
+  .accounts {
     display: grid;
     gap: 10px;
   }
-  .conta {
+  .account {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -139,14 +139,14 @@
     display: grid;
     flex: 1;
   }
-  .acoes {
+  .actions {
     display: flex;
     gap: 10px;
   }
-  .aviso {
-    color: var(--aviso);
+  .warning {
+    color: var(--warning);
   }
-  .erro {
-    color: var(--alerta);
+  .error {
+    color: var(--danger);
   }
 </style>

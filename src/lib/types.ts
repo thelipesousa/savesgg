@@ -1,8 +1,8 @@
-// Espelho dos tipos enviados pelos comandos Tauri (src-tauri/src/views.rs e commands.rs).
+// Espelho dos tipos enviados pelos comandos Tauri (src-tauri/src/views.rs e src-tauri/src/commands).
 
 export type Store = "steam" | "epic" | "gog" | "xbox" | "emulador" | "sem_loja";
-export type Source = "manifesto" | "emulador" | "heuristica" | "manual";
-export type Priority = "alta" | "media" | "baixa";
+export type Source = "manifest" | "emulator" | "heuristic" | "manual";
+export type Priority = "high" | "medium" | "low";
 
 export interface GameView {
   id: string;
@@ -15,17 +15,17 @@ export interface GameView {
   total_bytes: number;
   last_backup: string | null;
   save_roots: string[];
-  grande: boolean;
-  confirmado: boolean;
+  large: boolean;
+  confirmed: boolean;
   cover_url: string | null;
   last_played?: string | null;
 }
 
 export type DestinationKind =
-  | { tipo: "pasta_sincronizada"; provedor: "one_drive" | "google_drive" | "dropbox" }
-  | { tipo: "disco_removivel" }
-  | { tipo: "pasta_local" }
-  | { tipo: "nuvem"; provedor: "gdrive" };
+  | { type: "synced_folder"; provider: "one_drive" | "google_drive" | "dropbox" }
+  | { type: "removable_drive" }
+  | { type: "local_folder" }
+  | { type: "cloud"; provider: "gdrive" };
 
 export interface Destination {
   id: string;
@@ -35,13 +35,13 @@ export interface Destination {
   available: boolean;
   free_bytes: number | null;
   has_backup: boolean;
-  cliente_ativo?: boolean | null;
+  client_running?: boolean | null;
 }
 
 export interface BackupResultView {
   game_id: string;
   destination_id: string;
-  status: "criado" | "sem_mudanca" | "erro";
+  status: "created" | "unchanged" | "error";
   message: string | null;
 }
 
@@ -50,7 +50,7 @@ export interface SnapshotView {
   created: string;
   pinned: boolean;
   total_bytes: number;
-  seguranca: boolean;
+  safety: boolean;
 }
 
 export interface GameSnapshotsView {
@@ -91,7 +91,7 @@ export interface SettingsView {
   game_view: "lista" | "grade";
   wizard_done: boolean;
   /** Rodando do pendrive (versão portable). */
-  portatil?: boolean;
+  portable?: boolean;
 }
 
 export interface AutoStatusView {
@@ -114,15 +114,15 @@ export interface CloudStatus {
   needs_login: boolean;
 }
 
-export type LoteResultado =
-  | { tipo: "restaurado"; arquivos: number; seguranca: string | null }
-  | { tipo: "precisa_de_pasta"; faltando: number }
-  | { tipo: "erro"; mensagem: string };
+export type BatchResult =
+  | { type: "restored"; files: number; safety: string | null }
+  | { type: "needs_folder"; missing: number }
+  | { type: "error"; message: string };
 
-export interface LoteItemView {
+export interface BatchItemView {
   game_id: string;
   game_name: string;
-  resultado: LoteResultado;
+  result: BatchResult;
 }
 
 export interface IgnoredView {

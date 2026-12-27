@@ -5,7 +5,7 @@ import type {
   GameSnapshotsView,
   GameView,
   IgnoredView,
-  LoteItemView,
+  BatchItemView,
   RestorePlan,
   RestoreReport,
   SettingsView,
@@ -37,8 +37,8 @@ export const api = {
   confirmHeuristic: (gameId: string, keep: boolean) =>
     invoke<void>("confirm_heuristic", { gameId, keep }),
   appVersion: () => invoke<string>("app_version"),
-  modoPortatil: () => invoke<boolean>("is_portable"),
-  abrirPaginaDownload: () => invoke<void>("open_download_page"),
+  isPortable: () => invoke<boolean>("is_portable"),
+  openDownloadPage: () => invoke<void>("open_download_page"),
   getSettings: () => invoke<SettingsView>("get_settings"),
   setAutoDestinations: (ids: string[]) => invoke<void>("set_auto_destinations", { ids }),
   setAutostart: (enabled: boolean) => invoke<void>("set_autostart", { enabled }),
@@ -63,7 +63,7 @@ export const api = {
   uploadNow: () => invoke<void>("upload_now"),
   pullFromCloud: (destinationId: string) => invoke<number>("pull_from_cloud", { destinationId }),
   restoreMany: (destinationId: string, gameIds: string[]) =>
-    invoke<LoteItemView[]>("restore_many", { destinationId, gameIds }),
+    invoke<BatchItemView[]>("restore_many", { destinationId, gameIds }),
   copyAllTo: (destinationId: string) => invoke<BackupResultView[]>("copy_all_to", { destinationId }),
   gta6Status: () => invoke<Gta6Status>("gta6_status"),
   /** Abre o seletor do Windows; null se o usuário cancelar. */

@@ -90,7 +90,7 @@ fn old_backup_is_listed_and_restored_on_another_pc() {
     let result = restore_latest(&dest, "hades", &new_pc, &[], now());
     assert_eq!(
         serde_json::to_value(&result).unwrap(),
-        json!({ "tipo": "restaurado", "arquivos": 1, "seguranca": null })
+        json!({ "type": "restored", "files": 1, "safety": null })
     );
     let save = new_pc.app_data.join("Hades/222/slot.sav");
     assert_eq!(fs::read(save).unwrap(), b"progresso");
@@ -192,14 +192,14 @@ fn destination_ids_and_json_do_not_change() {
     assert_eq!(
         kinds,
         [
-            json!({ "tipo": "pasta_sincronizada", "provedor": "one_drive" }),
-            json!({ "tipo": "disco_removivel" }),
-            json!({ "tipo": "pasta_local" }),
+            json!({ "type": "synced_folder", "provider": "one_drive" }),
+            json!({ "type": "removable_drive" }),
+            json!({ "type": "local_folder" }),
         ]
     );
     assert_eq!(
         serde_json::to_value(DestinationKind::Cloud(CloudProvider::Gdrive)).unwrap(),
-        json!({ "tipo": "nuvem", "provedor": "gdrive" })
+        json!({ "type": "cloud", "provider": "gdrive" })
     );
     let keys: Vec<String> = serde_json::to_value(&all[0])
         .unwrap()
@@ -218,7 +218,7 @@ fn destination_ids_and_json_do_not_change() {
             "available",
             "free_bytes",
             "has_backup",
-            "cliente_ativo"
+            "client_running"
         ]
         .map(String::from)
         .into()
@@ -233,16 +233,16 @@ fn batch_results_keep_the_json_the_screens_read() {
             files: 2,
             safety: Some("s".into())
         }),
-        json!({ "tipo": "restaurado", "arquivos": 2, "seguranca": "s" })
+        json!({ "type": "restored", "files": 2, "safety": "s" })
     );
     assert_eq!(
         json_of(BatchResult::NeedsFolder { missing: 1 }),
-        json!({ "tipo": "precisa_de_pasta", "faltando": 1 })
+        json!({ "type": "needs_folder", "missing": 1 })
     );
     assert_eq!(
         json_of(BatchResult::Error {
             message: "x".into()
         }),
-        json!({ "tipo": "erro", "mensagem": "x" })
+        json!({ "type": "error", "message": "x" })
     );
 }

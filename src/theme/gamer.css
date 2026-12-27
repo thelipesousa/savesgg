@@ -1,35 +1,35 @@
 /* Tema 1 — Gamer escuro verde-neon (referência: design/stitch/v0-dashboard-original.png).
    Os outros temas (plano 3) redefinem só estas variáveis. */
 :root {
-  --marca: #ff3b4f;
-  --fundo: #0b100e;
-  --superficie: #131a17;
-  --superficie-2: #1a2420;
-  --borda: #24312c;
-  --texto: #e7f2ed;
-  --texto-suave: #8ea69b;
-  --destaque: #19e6a0;
-  --destaque-texto: #04140d;
-  --destaque-fundo: rgb(25 230 160 / 0.12);
-  --alerta: #ff5a5f;
-  --aviso: #ffb547;
+  --brand: #ff3b4f;
+  --bg: #0b100e;
+  --surface: #131a17;
+  --surface-2: #1a2420;
+  --border: #24312c;
+  --text: #e7f2ed;
+  --text-muted: #8ea69b;
+  --accent: #19e6a0;
+  --accent-text: #04140d;
+  --accent-bg: rgb(25 230 160 / 0.12);
+  --danger: #ff5a5f;
+  --warning: #ffb547;
   --ok: #19e6a0;
-  --raio: 16px;
-  --raio-pequeno: 10px;
-  --fonte: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --fonte-titulo: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --fonte-mono: "Cascadia Code", Consolas, monospace;
-  --brilho: 0 0 24px rgb(25 230 160 / 0.25);
+  --radius: 16px;
+  --radius-small: 10px;
+  --body-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --heading-font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --mono-font: "Cascadia Code", Consolas, monospace;
+  --glow: 0 0 24px rgb(25 230 160 / 0.25);
   /* Caixas de seleção e rádios na cor do tema, não no azul do navegador. */
-  accent-color: var(--destaque);
+  accent-color: var(--accent);
 }
 
 html,
 body {
   margin: 0;
-  background: var(--fundo);
-  color: var(--texto);
-  font-family: var(--fonte);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--body-font);
   font-size: 15px;
   -webkit-font-smoothing: antialiased;
 }
@@ -37,7 +37,7 @@ body {
 h1,
 h2,
 h3 {
-  font-family: var(--fonte-titulo);
+  font-family: var(--heading-font);
   margin: 0;
 }
 
@@ -57,60 +57,60 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--destaque);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .muted {
-  color: var(--texto-suave);
+  color: var(--text-muted);
 }
 
 .mono {
-  font-family: var(--fonte-mono);
+  font-family: var(--mono-font);
   font-size: 0.85em;
 }
 
-.cartao {
-  background: var(--superficie);
-  border: 1px solid var(--borda);
-  border-radius: var(--raio);
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   padding: 20px;
 }
 
-.botao-primario {
-  background: var(--destaque);
-  color: var(--destaque-texto);
+.primary-button {
+  background: var(--accent);
+  color: var(--accent-text);
   border: 0;
   border-radius: 999px;
   padding: 10px 22px;
   font-weight: 600;
-  box-shadow: var(--brilho);
+  box-shadow: var(--glow);
 }
 
-.botao-secundario {
-  background: var(--superficie-2);
-  color: var(--texto);
-  border: 1px solid var(--borda);
+.secondary-button {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 999px;
   padding: 10px 20px;
 }
 
-.botao-perigo {
+.danger-button {
   background: transparent;
-  color: var(--alerta);
-  border: 1px solid var(--alerta);
+  color: var(--danger);
+  border: 1px solid var(--danger);
   border-radius: 999px;
   padding: 6px 14px;
 }
 
 .chip {
   display: inline-block;
-  background: var(--superficie-2);
-  border: 1px solid var(--borda);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   border-radius: 999px;
   padding: 2px 10px;
   font-size: 0.8em;
-  color: var(--texto-suave);
+  color: var(--text-muted);
 }
 
 .chip.ok {
@@ -118,7 +118,7 @@ button:disabled {
   border-color: var(--ok);
 }
 
-.modal-fundo {
+.modal-backdrop {
   position: fixed;
   inset: 0;
   background: rgb(0 0 0 / 0.6);
@@ -128,9 +128,9 @@ button:disabled {
 }
 
 .modal {
-  background: var(--superficie);
-  border: 1px solid var(--borda);
-  border-radius: var(--raio);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   padding: 24px;
   width: min(560px, calc(100vw - 32px));
   max-height: 80vh;
@@ -141,7 +141,7 @@ button:disabled {
   margin-bottom: 16px;
 }
 
-.lista-destinos {
+.destination-list {
   list-style: none;
   padding: 0;
   margin: 0 0 20px;
@@ -149,37 +149,37 @@ button:disabled {
   gap: 8px;
 }
 
-.lista-destinos label {
+.destination-list label {
   display: grid;
   grid-template-columns: auto auto 1fr auto;
   align-items: center;
   gap: 12px;
-  background: var(--superficie-2);
-  border: 1px solid var(--borda);
-  border-radius: var(--raio-pequeno);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
   padding: 12px 14px;
   cursor: pointer;
 }
 
-.lista-destinos .indisponivel label {
+.destination-list .unavailable label {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.lista-destinos .detalhes {
-  color: var(--texto-suave);
+.destination-list .details {
+  color: var(--text-muted);
   font-size: 0.85em;
   display: flex;
   gap: 8px;
   align-items: center;
 }
 
-.acoes {
+.actions {
   display: flex;
   gap: 10px;
   align-items: center;
 }
 
-.espaco {
+.spacer {
   flex: 1;
 }

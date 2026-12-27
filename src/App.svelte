@@ -1,88 +1,88 @@
 <script lang="ts">
   import Logo from "./components/Logo.svelte";
-  import Inicio from "./screens/Inicio.svelte";
-  import Restaurar from "./screens/Restaurar.svelte";
+  import Home from "./screens/Home.svelte";
+  import Restore from "./screens/Restore.svelte";
   import ConvertSave from "./screens/ConvertSave.svelte";
-  import Sobre from "./screens/Sobre.svelte";
-  import Configuracoes from "./screens/Configuracoes.svelte";
-  import Assistente from "./screens/Assistente.svelte";
+  import About from "./screens/About.svelte";
+  import Settings from "./screens/Settings.svelte";
+  import SetupWizard from "./screens/SetupWizard.svelte";
 
-  import AvisoAtualizacao from "./components/AvisoAtualizacao.svelte";
-  import { procurarAtualizacao } from "./lib/atualizacao";
+  import UpdateNotice from "./components/UpdateNotice.svelte";
+  import { checkForUpdate } from "./lib/update";
   import type { Update } from "@tauri-apps/plugin-updater";
   import { api } from "./lib/api";
-  import { aplicarTema } from "./lib/tema";
+  import { applyTheme } from "./lib/theme";
 
-  type Tela = "inicio" | "restaurar" | "convert" | "configuracoes" | "sobre";
+  type Screen = "home" | "restore" | "convert" | "settings" | "about";
 
-  let assistente = $state(false);
+  let wizardOpen = $state(false);
 
-  aplicarTema("gamer");
+  applyTheme("gamer");
   $effect(() => {
     api
       .getSettings()
       .then((s) => {
-        aplicarTema(s?.theme ?? "gamer");
+        applyTheme(s?.theme ?? "gamer");
         // Só some depois de concluir ou pular (fechar no meio mostra de novo).
-        assistente = s?.wizard_done === false;
+        wizardOpen = s?.wizard_done === false;
       })
       .catch(() => {});
   });
-  let tela = $state<Tela>("inicio");
+  let screen = $state<Screen>("home");
 
   // No app instalado: procura versão nova 30 s depois de abrir e depois a cada 6 h.
-  let atualizacao = $state<Update | null>(null);
+  let update = $state<Update | null>(null);
   $effect(() => {
     if (import.meta.env.DEV) return;
-    const procurar = async () => {
-      atualizacao = (await procurarAtualizacao()).nova ?? atualizacao;
+    const check = async () => {
+      update = (await checkForUpdate()).update ?? update;
     };
-    const primeiro = setTimeout(procurar, 30_000);
-    const repetir = setInterval(procurar, 6 * 60 * 60 * 1000);
+    const first = setTimeout(check, 30_000);
+    const repeat = setInterval(check, 6 * 60 * 60 * 1000);
     return () => {
-      clearTimeout(primeiro);
-      clearInterval(repetir);
+      clearTimeout(first);
+      clearInterval(repeat);
     };
   });
 
-  const menu: { id: Tela; texto: string; icone: string }[] = [
-    { id: "inicio", texto: "Início", icone: "🏠" },
-    { id: "restaurar", texto: "Restaurar", icone: "↩️" },
-    { id: "convert", texto: "Converter save", icone: "🔄" },
-    { id: "configuracoes", texto: "Configurações", icone: "⚙️" },
-    { id: "sobre", texto: "Sobre", icone: "ℹ️" },
+  const menu: { id: Screen; text: string; icon: string }[] = [
+    { id: "home", text: "Início", icon: "🏠" },
+    { id: "restore", text: "Restaurar", icon: "↩️" },
+    { id: "convert", text: "Converter save", icon: "🔄" },
+    { id: "settings", text: "Configurações", icon: "⚙️" },
+    { id: "about", text: "Sobre", icon: "ℹ️" },
   ];
 </script>
 
-{#if assistente}
-  <Assistente onfinish={() => (assistente = false)} />
+{#if wizardOpen}
+  <SetupWizard onfinish={() => (wizardOpen = false)} />
 {:else}
 <div class="app">
-  <nav class="lateral" aria-label="Menu principal">
-    <h1 class="marca"><Logo tamanho={26} /><span>Saves<span class="gg">GG</span></span></h1>
+  <nav class="sidebar" aria-label="Menu principal">
+    <h1 class="brand"><Logo size={26} /><span>Saves<span class="gg">GG</span></span></h1>
     <ul>
       {#each menu as m (m.id)}
         <li>
-          <button type="button" class:ativo={tela === m.id} aria-current={tela === m.id ? "page" : undefined}
-            onclick={() => (tela = m.id)}>
-            <span aria-hidden="true">{m.icone}</span> {m.texto}
+          <button type="button" class:active={screen === m.id} aria-current={screen === m.id ? "page" : undefined}
+            onclick={() => (screen = m.id)}>
+            <span aria-hidden="true">{m.icon}</span> {m.text}
           </button>
         </li>
       {/each}
     </ul>
   </nav>
-  <main class="conteudo">
-    {#if atualizacao}<AvisoAtualizacao {atualizacao} />{/if}
-    {#if tela === "inicio"}
-      <Inicio />
-    {:else if tela === "restaurar"}
-      <Restaurar />
-    {:else if tela === "convert"}
+  <main class="content">
+    {#if update}<UpdateNotice {update} />{/if}
+    {#if screen === "home"}
+      <Home />
+    {:else if screen === "restore"}
+      <Restore />
+    {:else if screen === "convert"}
       <ConvertSave />
-    {:else if tela === "configuracoes"}
-      <Configuracoes />
+    {:else if screen === "settings"}
+      <Settings />
     {:else}
-      <Sobre />
+      <About />
     {/if}
   </main>
 </div>
@@ -94,12 +94,12 @@
     grid-template-columns: 220px 1fr;
     min-height: 100vh;
   }
-  .lateral {
-    background: var(--superficie);
-    border-right: 1px solid var(--borda);
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
     padding: 20px 14px;
   }
-  .marca {
+  .brand {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -107,33 +107,33 @@
     margin: 0 8px 24px;
   }
   .gg {
-    color: var(--marca);
+    color: var(--brand);
   }
-  .lateral ul {
+  .sidebar ul {
     list-style: none;
     padding: 0;
     margin: 0;
     display: grid;
     gap: 4px;
   }
-  .lateral button {
+  .sidebar button {
     width: 100%;
     text-align: left;
     background: none;
     border: 0;
-    color: var(--texto-suave);
+    color: var(--text-muted);
     padding: 10px 12px;
-    border-radius: var(--raio-pequeno);
+    border-radius: var(--radius-small);
   }
-  .lateral button:hover {
-    background: var(--superficie-2);
-    color: var(--texto);
+  .sidebar button:hover {
+    background: var(--surface-2);
+    color: var(--text);
   }
-  .lateral button.ativo {
-    background: var(--destaque-fundo);
-    color: var(--destaque);
+  .sidebar button.active {
+    background: var(--accent-bg);
+    color: var(--accent);
   }
-  .conteudo {
+  .content {
     padding: 28px 32px;
     max-width: 1200px;
   }

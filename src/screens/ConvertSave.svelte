@@ -44,8 +44,8 @@
     display: inline-flex;
     gap: 4px;
     padding: 4px;
-    background: var(--superficie);
-    border: 1px solid var(--borda);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 999px;
   }
   .switch button {
@@ -53,13 +53,13 @@
     border: 0;
     border-radius: 999px;
     padding: 6px 16px;
-    color: var(--texto-suave);
+    color: var(--text-muted);
   }
   .switch button:hover {
-    color: var(--texto);
+    color: var(--text);
   }
   .switch button[aria-pressed="true"] {
-    background: var(--destaque-fundo);
-    color: var(--destaque);
+    background: var(--accent-bg);
+    color: var(--accent);
   }
 </style>

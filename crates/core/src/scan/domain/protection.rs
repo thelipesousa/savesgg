@@ -17,27 +17,20 @@ pub trait BackupHistory {
 pub const RECENT_BACKUP_DAYS: i64 = 7;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(tag = "tipo", content = "valor", rename_all = "snake_case")]
+#[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum Protection {
-    #[serde(rename = "nuvem_da_loja")]
     StoreCloud(Store),
     /// O manifesto diz que o jogo tem nuvem, mas em outra loja (ou sem loja).
-    #[serde(rename = "nuvem_nao_confirmada")]
     UnconfirmedCloud,
-    #[serde(rename = "pasta_sincronizada")]
     SyncedFolder(SyncProvider),
-    #[serde(rename = "backup_do_app")]
     AppBackup(DateTime<Utc>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Priority {
-    #[serde(rename = "alta")]
     High,
-    #[serde(rename = "media")]
     Medium,
-    #[serde(rename = "baixa")]
     Low,
 }
 

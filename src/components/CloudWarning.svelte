@@ -5,16 +5,16 @@
   let { destination }: { destination: Destination } = $props();
 </script>
 
-{#if destination.cliente_ativo === false}
-  <span class="aviso-nuvem">
+{#if destination.client_running === false}
+  <span class="cloud-warning">
     O {destination.label} não está aberto: os backups ficam na pasta, mas só sobem quando ele abrir.
   </span>
 {/if}
 
 <style>
-  .aviso-nuvem {
+  .cloud-warning {
     display: block;
-    color: var(--aviso);
+    color: var(--warning);
     font-size: 0.85em;
     margin-top: 2px;
   }

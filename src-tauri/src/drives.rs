@@ -88,10 +88,10 @@ pub fn poll(app: &AppHandle, dests: &[Destination]) {
         match ev {
             DriveEvent::Plugged(d) => {
                 crate::notify_user(app, "Disco conectado", &notice(d));
-                let _ = app.emit("disco-plugado", d);
+                let _ = app.emit("drive-plugged", d);
             }
             DriveEvent::Removed(id) => {
-                let _ = app.emit("disco-removido", id);
+                let _ = app.emit("drive-removed", id);
             }
         }
     }
