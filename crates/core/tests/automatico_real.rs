@@ -83,7 +83,7 @@ fn ciclo_automatico_com_processo_real() {
         for ev in tracker.update(&processos(&mut sys)) {
             eprintln!("{now:>3}s {ev:?}");
             eventos.push(ev.clone());
-            if matches!(ev, WatchEvent::JogoAbriu(_)) {
+            if matches!(ev, WatchEvent::GameOpened(_)) {
                 fs::write(saves.join("slot.sav"), b"progresso novo").unwrap();
             }
             sched.on_event(ev, now);
@@ -102,13 +102,13 @@ fn ciclo_automatico_com_processo_real() {
     let _ = child.kill();
     let _ = child.wait();
     assert!(
-        matches!(eventos.first(), Some(WatchEvent::JogoAbriu(_))),
+        matches!(eventos.first(), Some(WatchEvent::GameOpened(_))),
         "{eventos:?}"
     );
     assert!(
         eventos
             .iter()
-            .any(|e| matches!(e, WatchEvent::JogoFechou(_))),
+            .any(|e| matches!(e, WatchEvent::GameClosed(_))),
         "{eventos:?}"
     );
     let (quando, out) = backup.expect("o backup automático não aconteceu");

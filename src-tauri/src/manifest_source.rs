@@ -7,13 +7,13 @@ use savesgg_core::manifest::{Manifest, parse};
 
 pub const URL: &str =
     "https://raw.githubusercontent.com/mtkennerly/ludusavi-manifest/master/data/manifest.yaml";
-const SEMANA: Duration = Duration::from_secs(7 * 24 * 3600);
+const WEEK: Duration = Duration::from_secs(7 * 24 * 3600);
 
 /// A cópia baixada precisa ser atualizada?
 pub fn needs_refresh(modified: Option<SystemTime>, now: SystemTime) -> bool {
     match modified {
         None => true,
-        Some(m) => now.duration_since(m).map(|d| d > SEMANA).unwrap_or(false),
+        Some(m) => now.duration_since(m).map(|d| d > WEEK).unwrap_or(false),
     }
 }
 
@@ -62,12 +62,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sem_copia_precisa_baixar() {
+    fn missing_copy_needs_download() {
         assert!(needs_refresh(None, SystemTime::now()));
     }
 
     #[test]
-    fn copia_de_3_dias_serve() {
+    fn copy_3_days_old_is_fine() {
         let now = SystemTime::now();
         assert!(!needs_refresh(
             Some(now - Duration::from_secs(3 * 86400)),
@@ -76,7 +76,7 @@ mod tests {
     }
 
     #[test]
-    fn copia_de_8_dias_atualiza() {
+    fn copy_8_days_old_is_refreshed() {
         let now = SystemTime::now();
         assert!(needs_refresh(
             Some(now - Duration::from_secs(8 * 86400)),
@@ -85,7 +85,7 @@ mod tests {
     }
 
     #[test]
-    fn usa_embutido_quando_cache_falta() {
+    fn uses_the_bundled_one_without_cache() {
         let t = tempfile::tempdir().unwrap();
         let bundled = t.path().join("manifest.yaml");
         std::fs::write(

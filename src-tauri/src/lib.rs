@@ -20,7 +20,7 @@ pub fn run() {
         .plugin(
             tauri_plugin_log::Builder::new()
                 .targets([
-                    tauri_plugin_log::Target::new(match pasta_logs_portatil() {
+                    tauri_plugin_log::Target::new(match portable_logs_folder() {
                         Some(path) => tauri_plugin_log::TargetKind::Folder {
                             path,
                             file_name: Some("savesgg".into()),
@@ -74,7 +74,7 @@ pub fn run() {
             log::info!(
                 "SavesGG {} iniciando{}",
                 env!("CARGO_PKG_VERSION"),
-                if savesgg_core::pastas::Pastas::atual().portatil {
+                if savesgg_core::app_folders::AppFolders::current().portable {
                     " (portable)"
                 } else {
                     ""
@@ -82,7 +82,9 @@ pub fn run() {
             );
             app.manage(state::AppState::new(bundled));
             app.manage(gta6::Gta6State::new(
-                savesgg_core::pastas::Pastas::atual().local.join("gta6"),
+                savesgg_core::app_folders::AppFolders::current()
+                    .local
+                    .join("gta6"),
             ));
             sync_autostart(app.handle());
             tray::build(app.handle())?;
@@ -104,8 +106,8 @@ pub fn run() {
             commands::apply_restore,
             commands::confirm_heuristic,
             commands::app_version,
-            commands::modo_portatil,
-            commands::abrir_pagina_download,
+            commands::is_portable,
+            commands::open_download_page,
             commands::copy_all_to,
             commands::get_settings,
             commands::set_auto_destinations,
@@ -153,9 +155,9 @@ pub(crate) fn on_status_changed(app: &tauri::AppHandle, status: &auto::AutoStatu
 }
 
 /// Pasta de logs no modo portable (`dados\logs`); `None` no app instalado.
-pub(crate) fn pasta_logs_portatil() -> Option<std::path::PathBuf> {
-    let p = savesgg_core::pastas::Pastas::atual();
-    p.portatil.then(|| p.local.join("logs"))
+pub(crate) fn portable_logs_folder() -> Option<std::path::PathBuf> {
+    let p = savesgg_core::app_folders::AppFolders::current();
+    p.portable.then(|| p.local.join("logs"))
 }
 
 /// Liga/desliga o início com o Windows conforme a configuração. Só no app instalado:
@@ -163,7 +165,7 @@ pub(crate) fn pasta_logs_portatil() -> Option<std::path::PathBuf> {
 /// mexe em nada: a letra do pendrive muda de um PC para outro, e o registro com o mesmo
 /// nome pode ser do SavesGG instalado neste PC (desligá-lo estragaria o instalado).
 pub(crate) fn sync_autostart(app: &tauri::AppHandle) {
-    if cfg!(debug_assertions) || savesgg_core::pastas::Pastas::atual().portatil {
+    if cfg!(debug_assertions) || savesgg_core::app_folders::AppFolders::current().portable {
         return;
     }
     use tauri_plugin_autostart::ManagerExt;

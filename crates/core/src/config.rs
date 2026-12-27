@@ -10,13 +10,13 @@ use crate::backup_write_atomic;
 pub use crate::scan::ManualGame;
 
 /// Temas da interface (o primeiro é o padrão).
-pub const TEMAS: [&str; 5] = ["gamer", "pastel", "win11", "cyberpunk", "console"];
+pub const THEMES: [&str; 5] = ["gamer", "pastel", "win11", "cyberpunk", "console"];
 /// Quantas versões guardar por jogo: mínimo e máximo aceitos.
 pub const KEEP_MIN: usize = 1;
 pub const KEEP_MAX: usize = 100;
 
 /// Valida o número de versões vindo da interface.
-pub fn validar_keep(n: usize) -> Result<usize, String> {
+pub fn validate_keep(n: usize) -> Result<usize, String> {
     if (KEEP_MIN..=KEEP_MAX).contains(&n) {
         Ok(n)
     } else {
@@ -25,7 +25,7 @@ pub fn validar_keep(n: usize) -> Result<usize, String> {
 }
 
 /// Exibição da lista de jogos (o primeiro é o padrão).
-pub const EXIBICOES: [&str; 2] = ["lista", "grade"];
+pub const GAME_VIEWS: [&str; 2] = ["lista", "grade"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -68,7 +68,7 @@ impl Default for Config {
             theme: "gamer".into(),
             autostart: true,
             auto_paused: false,
-            game_view: EXIBICOES[0].into(),
+            game_view: GAME_VIEWS[0].into(),
             wizard_done: false,
             cloud_accounts: Vec::new(),
         }
@@ -78,7 +78,9 @@ impl Default for Config {
 impl Config {
     /// Caminho padrão: `%APPDATA%\SavesGG\config.json` (ou `dados\config.json` no portable).
     pub fn default_path() -> PathBuf {
-        crate::pastas::Pastas::atual().config.join("config.json")
+        crate::app_folders::AppFolders::current()
+            .config
+            .join("config.json")
     }
 
     /// Lê a configuração. Arquivo ausente = padrão; corrompido = padrão, guardando o
@@ -109,20 +111,20 @@ impl Config {
 
     /// Tema salvo, ou o padrão se o valor não for conhecido (config editada à mão).
     pub fn theme_or_default(&self) -> &str {
-        TEMAS
+        THEMES
             .iter()
             .find(|t| **t == self.theme)
             .copied()
-            .unwrap_or(TEMAS[0])
+            .unwrap_or(THEMES[0])
     }
 
     /// Exibição salva, ou o padrão se o valor não for conhecido.
     pub fn game_view_or_default(&self) -> &str {
-        EXIBICOES
+        GAME_VIEWS
             .iter()
             .find(|t| **t == self.game_view)
             .copied()
-            .unwrap_or(EXIBICOES[0])
+            .unwrap_or(GAME_VIEWS[0])
     }
 
     /// Quantas versões manter para um jogo (sempre entre 1 e 100, mesmo com a
@@ -142,7 +144,7 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn config_padrao() {
+    fn default_config() {
         let t = tempfile::tempdir().unwrap();
         let c = Config::load_or_default(&t.path().join("config.json"));
         assert_eq!(c.version, 1);
@@ -152,7 +154,7 @@ mod tests {
     }
 
     #[test]
-    fn config_ida_e_volta() {
+    fn config_round_trip() {
         let t = tempfile::tempdir().unwrap();
         let p = t.path().join("sub/config.json");
         let mut c = Config::default();
@@ -170,7 +172,7 @@ mod tests {
     }
 
     #[test]
-    fn config_corrompida_usa_padrao_e_guarda_copia() {
+    fn corrupted_config_uses_defaults_and_keeps_a_copy() {
         let t = tempfile::tempdir().unwrap();
         let p = t.path().join("config.json");
         fs::write(&p, "{ isso não é json").unwrap();
@@ -180,7 +182,7 @@ mod tests {
     }
 
     #[test]
-    fn config_antiga_ganha_padroes() {
+    fn old_config_gets_defaults() {
         let t = tempfile::tempdir().unwrap();
         let p = t.path().join("config.json");
         fs::write(&p, r#"{"version":1,"keep_versions":7,"theme":"gamer"}"#).unwrap();
@@ -191,7 +193,7 @@ mod tests {
     }
 
     #[test]
-    fn config_com_bom_e_lida() {
+    fn config_with_bom_is_read() {
         // Bloco de Notas e PowerShell 5.1 gravam UTF-8 com BOM.
         let t = tempfile::tempdir().unwrap();
         let p = t.path().join("config.json");
@@ -204,7 +206,7 @@ mod tests {
     }
 
     #[test]
-    fn tema_invalido_usa_padrao() {
+    fn invalid_theme_uses_the_default() {
         let t = tempfile::tempdir().unwrap();
         let p = t.path().join("config.json");
         fs::write(&p, r#"{"version":1,"theme":"azul","game_view":"mosaico"}"#).unwrap();
@@ -221,7 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn config_antiga_mostra_assistente() {
+    fn old_config_shows_the_wizard() {
         let t = tempfile::tempdir().unwrap();
         let p = t.path().join("config.json");
         fs::write(&p, r#"{"version":1}"#).unwrap();
@@ -231,7 +233,7 @@ mod tests {
     }
 
     #[test]
-    fn keep_fora_do_intervalo_e_limitado() {
+    fn keep_out_of_range_is_clamped() {
         let mut c = Config::default();
         c.per_game_keep.insert("zero".into(), 0);
         c.per_game_keep.insert("mil".into(), 1000);
@@ -242,15 +244,15 @@ mod tests {
     }
 
     #[test]
-    fn validar_keep_rejeita_0_e_101() {
-        assert!(validar_keep(0).is_err());
-        assert!(validar_keep(101).is_err());
-        assert_eq!(validar_keep(1), Ok(1));
-        assert_eq!(validar_keep(100), Ok(100));
+    fn validate_keep_rejects_0_and_101() {
+        assert!(validate_keep(0).is_err());
+        assert!(validate_keep(101).is_err());
+        assert_eq!(validate_keep(1), Ok(1));
+        assert_eq!(validate_keep(100), Ok(100));
     }
 
     #[test]
-    fn config_antiga_sem_contas_nuvem() {
+    fn old_config_without_cloud_accounts() {
         let t = tempfile::tempdir().unwrap();
         let p = t.path().join("config.json");
         fs::write(&p, r#"{"version":1}"#).unwrap();
@@ -258,7 +260,7 @@ mod tests {
     }
 
     #[test]
-    fn keep_por_jogo() {
+    fn keep_per_game() {
         let mut c = Config::default();
         c.per_game_keep.insert("hades-ii".into(), 3);
         assert_eq!(c.keep_for("hades-ii"), 3);

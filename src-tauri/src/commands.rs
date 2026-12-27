@@ -94,13 +94,13 @@ pub fn run_scan_blocking(state: &AppState) -> Res<Vec<GameView>> {
         manual: cfg.manual_games.clone(),
         confirmed: cfg.confirmed_games.clone(),
     };
-    let inicio = std::time::Instant::now();
+    let started = std::time::Instant::now();
     let result = core_scan(&ctx, &manifest, &installed, &opts);
     log::info!(
         "varredura: {} jogos ({} acima do limite) em {} ms",
         result.games.len(),
         result.over_limit.len(),
-        inicio.elapsed().as_millis()
+        started.elapsed().as_millis()
     );
     let dests = list_destinations(&cfg);
     let (views, risk_ids) = make_views(
@@ -171,7 +171,7 @@ pub fn make_views(
     }
     let risk = views
         .iter()
-        .filter(|v| !v.grande && v.priority == savesgg_core::protection::Priority::High)
+        .filter(|v| !v.large && v.priority == savesgg_core::protection::Priority::High)
         .map(|v| v.id.clone())
         .collect();
     (views, risk)
@@ -213,7 +213,7 @@ pub async fn scan(app: tauri::AppHandle) -> Res<Vec<GameView>> {
 }
 
 /// Nomes dos processos abertos agora (para saber se o app da nuvem está rodando).
-pub(crate) fn nomes_de_processos() -> Vec<String> {
+pub(crate) fn process_names() -> Vec<String> {
     let Ok(mut sys) = sysinfo::System::new() else {
         return Vec::new();
     };
@@ -229,7 +229,7 @@ pub async fn list_destinations_cmd(state: State<'_, AppState>) -> Res<Vec<Destin
     let cfg = state.config();
     blocking(move || {
         let mut d = list_destinations(&cfg);
-        savesgg_core::destinations::mark_running_clients(&mut d, &nomes_de_processos());
+        savesgg_core::destinations::mark_running_clients(&mut d, &process_names());
         Ok(d)
     })
     .await
@@ -257,11 +257,11 @@ pub async fn add_custom_folder(
 }
 
 /// Destino configurado/detectado com esta raiz (para usar o mesmo id e a mesma trava).
-fn destino_da_raiz(dests: &[Destination], root: &std::path::Path) -> Option<Destination> {
-    let alvo = savesgg_core::paths::norm(root).to_lowercase();
+fn destination_with_root(dests: &[Destination], root: &std::path::Path) -> Option<Destination> {
+    let target = savesgg_core::paths::norm(root).to_lowercase();
     dests
         .iter()
-        .find(|d| savesgg_core::paths::norm(&d.root).to_lowercase() == alvo)
+        .find(|d| savesgg_core::paths::norm(&d.root).to_lowercase() == target)
         .cloned()
 }
 
@@ -283,21 +283,23 @@ pub async fn open_backup_folder(
     // Já é um destino conhecido: devolve ele, para a restauração e o motor automático
     // usarem a mesma trava (senão os dois poderiam gravar o índice ao mesmo tempo).
     let cfg = state.config();
-    let raiz = root.clone();
-    if let Some(d) = blocking(move || Ok(destino_da_raiz(&list_destinations(&cfg), &raiz))).await? {
+    let root_dir = root.clone();
+    if let Some(d) =
+        blocking(move || Ok(destination_with_root(&list_destinations(&cfg), &root_dir))).await?
+    {
         return Ok(Some(d));
     }
     {
-        let mut abertas = state
-            .pastas_abertas
+        let mut opened = state
+            .opened_folders
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        if !abertas.contains(&root) {
-            abertas.push(root.clone());
+        if !opened.contains(&root) {
+            opened.push(root.clone());
         }
     }
     Ok(Some(Destination {
-        id: id_pasta_aberta(&root),
+        id: opened_folder_id(&root),
         label: "Pasta escolhida".into(),
         kind: savesgg_core::destinations::DestinationKind::LocalFolder,
         root,
@@ -311,7 +313,7 @@ pub async fn open_backup_folder(
 /// Abre o Explorer na pasta de logs do app.
 #[tauri::command]
 pub fn open_logs_folder(app: tauri::AppHandle) -> Res<()> {
-    let dir = match crate::pasta_logs_portatil() {
+    let dir = match crate::portable_logs_folder() {
         Some(d) => d,
         None => app
             .path()
@@ -428,9 +430,9 @@ pub fn all_backup_ids(data: &ScanData, cfg: &savesgg_core::config::Config) -> Ve
         .chain(&data.result.over_limit)
         .filter(|g| !cfg.ignored_games.contains(&g.id))
         .filter(|g| {
-            let grande = data.result.over_limit.iter().any(|o| o.id == g.id);
-            let precisa_confirmar = g.source == savesgg_core::scan::Source::Heuristic || grande;
-            !precisa_confirmar || cfg.confirmed_games.contains(&g.id)
+            let large = data.result.over_limit.iter().any(|o| o.id == g.id);
+            let needs_confirmation = g.source == savesgg_core::scan::Source::Heuristic || large;
+            !needs_confirmation || cfg.confirmed_games.contains(&g.id)
         })
         .map(|g| g.id.clone())
         .collect()
@@ -474,7 +476,8 @@ pub struct SnapshotView {
     pub created: String,
     pub pinned: bool,
     pub total_bytes: u64,
-    pub seguranca: bool,
+    #[serde(rename = "seguranca")]
+    pub safety: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -487,7 +490,7 @@ pub struct GameSnapshotsView {
 }
 
 /// Confere se a versão existe no índice do destino (não confia na interface).
-fn versao_existe(root: &std::path::Path, game_id: &str, stem: &str) -> Res<()> {
+fn ensure_version_exists(root: &std::path::Path, game_id: &str, stem: &str) -> Res<()> {
     let idx = LibraryIndex::load(root).map_err(|e| e.to_string())?;
     idx.games
         .get(game_id)
@@ -508,8 +511,8 @@ pub async fn set_pinned_cmd(
     let root = destination_root(&state, &destination_id)?;
     let lock = state.locks.lock(&destination_id);
     blocking(move || {
-        let _trava = lock.lock().unwrap_or_else(|e| e.into_inner());
-        versao_existe(&root, &game_id, &stem)?;
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        ensure_version_exists(&root, &game_id, &stem)?;
         savesgg_core::backup::set_pinned(&root, &game_id, &stem, pinned).map_err(|e| e.to_string())
     })
     .await
@@ -518,14 +521,14 @@ pub async fn set_pinned_cmd(
 /// Quantas versões guardar por jogo (padrão de todos).
 #[tauri::command]
 pub fn set_keep_versions(state: State<'_, AppState>, n: usize) -> Res<()> {
-    let n = savesgg_core::config::validar_keep(n)?;
+    let n = savesgg_core::config::validate_keep(n)?;
     state.update_config(|c| c.keep_versions = n)
 }
 
 /// Quantas versões guardar de um jogo; `None` volta ao padrão.
 #[tauri::command]
 pub fn set_game_keep(state: State<'_, AppState>, game_id: String, n: Option<usize>) -> Res<()> {
-    let n = n.map(savesgg_core::config::validar_keep).transpose()?;
+    let n = n.map(savesgg_core::config::validate_keep).transpose()?;
     if game_id.is_empty() || game_id.len() > 200 {
         return Err("jogo inválido".into());
     }
@@ -540,18 +543,18 @@ pub fn set_game_keep(state: State<'_, AppState>, game_id: String, n: Option<usiz
 }
 
 /// Id de uma pasta aberta na tela Restaurar.
-pub fn id_pasta_aberta(root: &std::path::Path) -> String {
+pub fn opened_folder_id(root: &std::path::Path) -> String {
     format!("aberta:{}", savesgg_core::paths::norm(root).to_lowercase())
 }
 
 fn destination_root(state: &AppState, destination_id: &str) -> Res<PathBuf> {
     if destination_id.starts_with("aberta:") {
         return state
-            .pastas_abertas
+            .opened_folders
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .iter()
-            .find(|p| id_pasta_aberta(p) == destination_id && p.is_dir())
+            .find(|p| opened_folder_id(p) == destination_id && p.is_dir())
             .cloned()
             .ok_or_else(|| "pasta indisponível".to_string());
     }
@@ -589,7 +592,7 @@ pub async fn list_snapshots(
                         created: r.created.to_rfc3339(),
                         pinned: r.pinned,
                         total_bytes: r.total_bytes,
-                        seguranca: r.safety,
+                        safety: r.safety,
                     })
                     .collect();
                 snapshots.sort_by(|a, b| b.created.cmp(&a.created));
@@ -636,10 +639,10 @@ pub async fn apply_restore(
 ) -> Res<RestoreReport> {
     let root = destination_root(&state, &destination_id)?;
     let lock = state.locks.lock(&destination_id);
-    let conta = crate::cloud::account_for(&state.config(), &destination_id);
+    let account = crate::cloud::account_for(&state.config(), &destination_id);
     blocking(move || {
-        let _trava = lock.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(c) = &conta {
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(c) = &account {
             let p = crate::cloud::storage_for(c).map_err(|e| e.to_string())?;
             savesgg_core::cloud::sync::ensure_zip(
                 &FsStaging::new(&root),
@@ -669,17 +672,20 @@ pub async fn apply_restore(
 }
 
 #[derive(Debug, Serialize)]
-pub struct LoteItemView {
+pub struct BatchItemView {
     pub game_id: String,
     pub game_name: String,
-    pub resultado: BatchResult,
+    #[serde(rename = "resultado")]
+    pub result: BatchResult,
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct ProgressoRestauracao {
-    pub feitos: usize,
+pub struct RestoreProgress {
+    #[serde(rename = "feitos")]
+    pub done: usize,
     pub total: usize,
-    pub jogo: String,
+    #[serde(rename = "jogo")]
+    pub game: String,
 }
 
 /// Restaura a versão mais recente de vários jogos. Um erro num jogo não para os outros.
@@ -689,12 +695,12 @@ pub async fn restore_many(
     state: State<'_, AppState>,
     destination_id: String,
     game_ids: Vec<String>,
-) -> Res<Vec<LoteItemView>> {
+) -> Res<Vec<BatchItemView>> {
     let root = destination_root(&state, &destination_id)?;
     let lock = state.locks.lock(&destination_id);
-    let conta = crate::cloud::account_for(&state.config(), &destination_id);
+    let account = crate::cloud::account_for(&state.config(), &destination_id);
     blocking(move || {
-        let provedor = match &conta {
+        let storage = match &account {
             Some(c) => Some(crate::cloud::storage_for(c).map_err(|e| e.to_string())?),
             None => None,
         };
@@ -705,7 +711,7 @@ pub async fn restore_many(
         let ctx = current_ctx(&installed);
         let total = game_ids.len();
         let mut out = Vec::with_capacity(total);
-        for (feitos, id) in game_ids.into_iter().enumerate() {
+        for (done, id) in game_ids.into_iter().enumerate() {
             let game_name = idx
                 .games
                 .get(&id)
@@ -715,20 +721,20 @@ pub async fn restore_many(
                 .unwrap_or_else(|| id.clone());
             let _ = app.emit(
                 "restauracao-progresso",
-                ProgressoRestauracao {
-                    feitos,
+                RestoreProgress {
+                    done,
                     total,
-                    jogo: game_name.clone(),
+                    game: game_name.clone(),
                 },
             );
-            let resultado = if idx.games.contains_key(&id) {
-                let _trava = lock.lock().unwrap_or_else(|e| e.into_inner());
+            let result = if idx.games.contains_key(&id) {
+                let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
                 // Conta de nuvem: baixa o zip da versão que vai ser restaurada.
-                let versao = idx
+                let version = idx
                     .games
                     .get(&id)
                     .and_then(|v| savesgg_core::backup::latest_restorable(v));
-                let baixou = match (&provedor, versao) {
+                let downloaded = match (&storage, version) {
                     (Some(p), Some(r)) => savesgg_core::cloud::sync::ensure_zip(
                         &FsStaging::new(&root),
                         p.as_ref(),
@@ -738,20 +744,20 @@ pub async fn restore_many(
                     .map_err(|e| e.to_string()),
                     _ => Ok(()),
                 };
-                match baixou {
+                match downloaded {
                     Ok(()) => restore_latest(&root, &id, &ctx, &installed, Utc::now()),
-                    Err(mensagem) => BatchResult::Error { message: mensagem },
+                    Err(message) => BatchResult::Error { message },
                 }
             } else {
                 BatchResult::Error {
                     message: "jogo não encontrado neste backup".into(),
                 }
             };
-            log::info!("restauração em lote: {id} → {resultado:?}");
-            out.push(LoteItemView {
+            log::info!("restauração em lote: {id} → {result:?}");
+            out.push(BatchItemView {
                 game_id: id,
                 game_name,
-                resultado,
+                result,
             });
         }
         Ok(out)
@@ -760,7 +766,7 @@ pub async fn restore_many(
 }
 
 /// Acrescenta um jogo manual, recusando nome que gera o mesmo id de outro.
-fn adicionar_manual(
+fn add_manual(
     c: &mut savesgg_core::config::Config,
     m: savesgg_core::config::ManualGame,
 ) -> Res<()> {
@@ -777,33 +783,33 @@ fn adicionar_manual(
 
 /// O nome gera o id de um jogo manual ou de um jogo já detectado na varredura?
 /// (Ids iguais seriam trocados por `dedupe_ids` e o jogo detectado perderia o histórico.)
-fn nome_ja_usado(
-    nome: &str,
-    manuais: &[savesgg_core::config::ManualGame],
-    varredura: &[&savesgg_core::scan::DetectedGame],
+fn is_name_taken(
+    name: &str,
+    manual_games: &[savesgg_core::config::ManualGame],
+    scanned: &[&savesgg_core::scan::DetectedGame],
 ) -> bool {
-    let id = savesgg_core::scan::game_id(nome);
-    manuais
+    let id = savesgg_core::scan::game_id(name);
+    manual_games
         .iter()
         .any(|g| savesgg_core::scan::game_id(&g.name) == id)
-        || varredura
+        || scanned
             .iter()
             .any(|g| g.id == id || savesgg_core::scan::game_id(&g.name) == id)
 }
 
 /// Tira um jogo manual da configuração (os backups continuam). Procura pelo nome que
 /// a varredura mostrou (o id pode ter sido trocado por `dedupe_ids`); sem ele, pelo id.
-fn remover_manual(
+fn remove_manual(
     c: &mut savesgg_core::config::Config,
     game_id: &str,
-    nome_na_varredura: Option<&str>,
+    scanned_name: Option<&str>,
 ) -> bool {
-    let antes = c.manual_games.len();
-    c.manual_games.retain(|g| match nome_na_varredura {
-        Some(nome) => g.name != nome,
+    let before = c.manual_games.len();
+    c.manual_games.retain(|g| match scanned_name {
+        Some(name) => g.name != name,
         None => savesgg_core::scan::game_id(&g.name) != game_id,
     });
-    c.manual_games.len() != antes
+    c.manual_games.len() != before
 }
 
 /// Adiciona um jogo à mão: valida o nome, pede a pasta do save e, opcionalmente, o .exe.
@@ -815,22 +821,22 @@ pub async fn add_manual_game(
     name: String,
 ) -> Res<Option<Vec<GameView>>> {
     let name = savesgg_core::scan::validate_game_name(&name)?;
-    let usado = {
+    let taken = {
         let scan = state
             .last_scan
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
-        let jogos: Vec<&savesgg_core::scan::DetectedGame> = scan
+        let games: Vec<&savesgg_core::scan::DetectedGame> = scan
             .as_ref()
             .map(|s| s.result.games.iter().chain(&s.result.over_limit).collect())
             .unwrap_or_default();
-        nome_ja_usado(&name, &state.config().manual_games, &jogos)
+        is_name_taken(&name, &state.config().manual_games, &games)
     };
-    if usado {
+    if taken {
         return Err("Já existe um jogo com esse nome".into());
     }
-    let Some(pasta) = app
+    let Some(folder) = app
         .dialog()
         .file()
         .set_title("Pasta onde o jogo guarda os saves")
@@ -838,7 +844,7 @@ pub async fn add_manual_game(
     else {
         return Ok(None);
     };
-    let save_dir = pasta
+    let save_dir = folder
         .into_path()
         .map_err(|_| "pasta inválida".to_string())?;
     let exe = app
@@ -848,10 +854,10 @@ pub async fn add_manual_game(
         .add_filter("Programa", &["exe"])
         .blocking_pick_file()
         .and_then(|f| f.into_path().ok());
-    let mut erro = None;
+    let mut error = None;
     state.update_config(|c| {
-        // `adicionar_manual` confere de novo os outros jogos manuais (corrida entre cliques).
-        erro = adicionar_manual(
+        // `add_manual` confere de novo os outros jogos manuais (corrida entre cliques).
+        error = add_manual(
             c,
             savesgg_core::config::ManualGame {
                 name,
@@ -861,7 +867,7 @@ pub async fn add_manual_game(
         )
         .err();
     })?;
-    if let Some(e) = erro {
+    if let Some(e) = error {
         return Err(e);
     }
     let app2 = app.clone();
@@ -878,7 +884,7 @@ pub async fn remove_manual_game(
     state: State<'_, AppState>,
     game_id: String,
 ) -> Res<Vec<GameView>> {
-    let nome = state
+    let name = state
         .last_scan
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -886,9 +892,9 @@ pub async fn remove_manual_game(
         .and_then(|s| s.find(&game_id))
         .filter(|g| g.source == savesgg_core::scan::Source::Manual)
         .map(|g| g.name.clone());
-    let mut achou = false;
-    state.update_config(|c| achou = remover_manual(c, &game_id, nome.as_deref()))?;
-    if !achou {
+    let mut was_found = false;
+    state.update_config(|c| was_found = remove_manual(c, &game_id, name.as_deref()))?;
+    if !was_found {
         return Err("jogo não encontrado".into());
     }
     let app2 = app.clone();
@@ -944,19 +950,19 @@ pub fn app_version() -> String {
 }
 
 /// Página de downloads (fixa: nada vem da tela).
-pub const PAGINA_DOWNLOAD: &str = "https://github.com/thelipesousa/savesgg/releases/latest";
+pub const DOWNLOAD_PAGE: &str = "https://github.com/thelipesousa/savesgg/releases/latest";
 
 /// Rodando do pendrive (pasta `dados` ao lado do exe).
 #[tauri::command]
-pub fn modo_portatil() -> bool {
-    savesgg_core::pastas::Pastas::atual().portatil
+pub fn is_portable() -> bool {
+    savesgg_core::app_folders::AppFolders::current().portable
 }
 
 /// Abre a página de downloads no navegador (atualização da versão portable).
 #[tauri::command]
-pub fn abrir_pagina_download() -> Res<()> {
+pub fn open_download_page() -> Res<()> {
     std::process::Command::new("explorer")
-        .arg(PAGINA_DOWNLOAD)
+        .arg(DOWNLOAD_PAGE)
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
@@ -972,7 +978,8 @@ pub struct SettingsView {
     pub game_view: String,
     pub wizard_done: bool,
     /// Rodando do pendrive: a tela esconde "Iniciar com o Windows".
-    pub portatil: bool,
+    #[serde(rename = "portatil")]
+    pub portable: bool,
 }
 
 /// Aceita só valores de uma lista fechada (tema, exibição).
@@ -986,13 +993,13 @@ pub fn validate_choice(value: &str, allowed: &[&str]) -> Res<String> {
 
 #[tauri::command]
 pub fn set_theme(state: State<'_, AppState>, theme: String) -> Res<()> {
-    let t = validate_choice(&theme, &savesgg_core::config::TEMAS)?;
+    let t = validate_choice(&theme, &savesgg_core::config::THEMES)?;
     state.update_config(|c| c.theme = t)
 }
 
 #[tauri::command]
 pub fn set_game_view(state: State<'_, AppState>, view: String) -> Res<()> {
-    let v = validate_choice(&view, &savesgg_core::config::EXIBICOES)?;
+    let v = validate_choice(&view, &savesgg_core::config::GAME_VIEWS)?;
     state.update_config(|c| c.game_view = v)
 }
 
@@ -1012,7 +1019,7 @@ pub fn get_settings(state: State<'_, AppState>) -> SettingsView {
         theme: c.theme_or_default().to_string(),
         game_view: c.game_view_or_default().to_string(),
         wizard_done: c.wizard_done,
-        portatil: savesgg_core::pastas::Pastas::atual().portatil,
+        portable: savesgg_core::app_folders::AppFolders::current().portable,
     }
 }
 
@@ -1035,7 +1042,7 @@ pub async fn set_auto_destinations(app: tauri::AppHandle, ids: Vec<String>) -> R
 
 #[tauri::command]
 pub fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Res<()> {
-    if savesgg_core::pastas::Pastas::atual().portatil {
+    if savesgg_core::app_folders::AppFolders::current().portable {
         return Err("A versão portable não inicia com o Windows".into());
     }
     app.state::<AppState>()
@@ -1065,79 +1072,79 @@ pub fn auto_status(state: State<'_, AppState>) -> crate::auto::AutoStatusView {
 mod tests {
     use super::*;
 
-    fn manual(nome: &str) -> savesgg_core::config::ManualGame {
+    fn manual(name: &str) -> savesgg_core::config::ManualGame {
         savesgg_core::config::ManualGame {
-            name: nome.into(),
+            name: name.into(),
             save_dir: "D:/Jogos/X".into(),
             exe: None,
         }
     }
 
     #[test]
-    fn adicionar_manual_recusa_nome_repetido() {
+    fn add_manual_refuses_a_repeated_name() {
         let mut c = savesgg_core::config::Config::default();
-        adicionar_manual(&mut c, manual("Meu Jogo")).unwrap();
-        assert!(adicionar_manual(&mut c, manual("meu jogo!")).is_err());
+        add_manual(&mut c, manual("Meu Jogo")).unwrap();
+        assert!(add_manual(&mut c, manual("meu jogo!")).is_err());
         assert_eq!(c.manual_games.len(), 1);
     }
 
     #[test]
-    fn remover_manual_tira_da_config() {
+    fn remove_manual_drops_it_from_the_config() {
         let mut c = savesgg_core::config::Config::default();
-        adicionar_manual(&mut c, manual("Meu Jogo")).unwrap();
-        adicionar_manual(&mut c, manual("Outro")).unwrap();
-        assert!(remover_manual(&mut c, "meu-jogo", None));
+        add_manual(&mut c, manual("Meu Jogo")).unwrap();
+        add_manual(&mut c, manual("Outro")).unwrap();
+        assert!(remove_manual(&mut c, "meu-jogo", None));
         assert_eq!(c.manual_games.len(), 1);
         assert_eq!(c.manual_games[0].name, "Outro");
-        assert!(!remover_manual(&mut c, "meu-jogo", None));
+        assert!(!remove_manual(&mut c, "meu-jogo", None));
     }
 
     #[test]
-    fn remover_manual_pelo_nome_da_varredura_mesmo_com_id_trocado() {
+    fn remove_manual_uses_the_scanned_name_when_the_id_changed() {
         // dedupe_ids pode trocar o id ("hades" vira "hades-1a2b"); o nome continua o mesmo.
         let mut c = savesgg_core::config::Config::default();
-        adicionar_manual(&mut c, manual("Hades")).unwrap();
-        assert!(remover_manual(&mut c, "hades-1a2b", Some("Hades")));
+        add_manual(&mut c, manual("Hades")).unwrap();
+        assert!(remove_manual(&mut c, "hades-1a2b", Some("Hades")));
         assert!(c.manual_games.is_empty());
     }
 
     #[test]
-    fn nome_manual_igual_a_jogo_detectado_e_recusado() {
+    fn name_of_a_detected_game_is_taken() {
         let c = savesgg_core::config::Config::default();
-        let mut detectado = jogo("hades");
-        detectado.name = "Hades".into();
-        assert!(nome_ja_usado("hades", &c.manual_games, &[&detectado]));
-        assert!(!nome_ja_usado("Celeste", &c.manual_games, &[&detectado]));
+        let mut detected = game("hades");
+        detected.name = "Hades".into();
+        assert!(is_name_taken("hades", &c.manual_games, &[&detected]));
+        assert!(!is_name_taken("Celeste", &c.manual_games, &[&detected]));
     }
 
     #[test]
-    fn pasta_aberta_que_ja_e_destino_usa_o_id_do_destino() {
+    fn opened_folder_that_is_a_destination_uses_its_id() {
         let dests = savesgg_core::destinations::build_destinations(
             &[],
             &[],
             &[PathBuf::from("D:/Backups")],
         );
-        let achado = destino_da_raiz(&dests, std::path::Path::new("d:/BACKUPS/")).unwrap();
-        assert_eq!(achado.id, dests[0].id);
-        assert!(destino_da_raiz(&dests, std::path::Path::new("E:/Outra")).is_none());
+        let matching = destination_with_root(&dests, std::path::Path::new("d:/BACKUPS/")).unwrap();
+        assert_eq!(matching.id, dests[0].id);
+        assert!(destination_with_root(&dests, std::path::Path::new("E:/Outra")).is_none());
     }
 
     #[test]
-    fn fixar_versao_inexistente_falha() {
+    fn pinning_a_missing_version_fails() {
         let t = tempfile::tempdir().unwrap();
         let idx = LibraryIndex::default();
         idx.save_atomic(t.path()).unwrap();
-        assert!(versao_existe(t.path(), "hades", "2026-11-20_10-00-00").is_err());
+        assert!(ensure_version_exists(t.path(), "hades", "2026-11-20_10-00-00").is_err());
     }
 
-    struct Hist(Option<DateTime<Utc>>);
-    impl BackupHistory for Hist {
+    struct FakeHistory(Option<DateTime<Utc>>);
+    impl BackupHistory for FakeHistory {
         fn last_backup(&self, id: &str) -> Option<DateTime<Utc>> {
             if id == "a" { self.0 } else { None }
         }
     }
 
-    fn jogo(id: &str) -> savesgg_core::scan::DetectedGame {
+    fn game(id: &str) -> savesgg_core::scan::DetectedGame {
         savesgg_core::scan::DetectedGame {
             id: id.into(),
             name: id.into(),
@@ -1158,9 +1165,9 @@ mod tests {
     }
 
     #[test]
-    fn lista_reflete_config_e_backups_de_agora() {
+    fn list_reflects_the_current_config_and_backups() {
         let result = savesgg_core::scan::ScanResult {
-            games: vec![jogo("a"), jogo("b"), jogo("descartado")],
+            games: vec![game("a"), game("b"), game("descartado")],
             over_limit: vec![],
         };
         let cfg = savesgg_core::config::Config {
@@ -1168,22 +1175,22 @@ mod tests {
             ..Default::default()
         };
         let ctx = savesgg_core::paths::PathContext::from_system();
-        let agora = Utc::now();
-        let (views, risco) = make_views(&result, &ctx, &cfg, &Hist(Some(agora)), &[], agora);
+        let now = Utc::now();
+        let (views, at_risk) = make_views(&result, &ctx, &cfg, &FakeHistory(Some(now)), &[], now);
         let ids: Vec<_> = views.iter().map(|v| v.id.as_str()).collect();
         assert!(!ids.contains(&"descartado"), "{ids:?}");
         let a = views.iter().find(|v| v.id == "a").unwrap();
         assert!(a.last_backup.is_some());
         assert_eq!(a.priority, savesgg_core::protection::Priority::Low);
-        assert!(!risco.contains("a") && risco.contains("b"));
+        assert!(!at_risk.contains("a") && at_risk.contains("b"));
     }
 
     #[test]
-    fn valida_tema_e_exibicao() {
-        use savesgg_core::config::{EXIBICOES, TEMAS};
-        assert!(validate_choice("pastel", &TEMAS).is_ok());
-        assert!(validate_choice("azul", &TEMAS).is_err());
-        assert!(validate_choice("grade", &EXIBICOES).is_ok());
-        assert!(validate_choice("", &EXIBICOES).is_err());
+    fn validates_theme_and_game_view() {
+        use savesgg_core::config::{GAME_VIEWS, THEMES};
+        assert!(validate_choice("pastel", &THEMES).is_ok());
+        assert!(validate_choice("azul", &THEMES).is_err());
+        assert!(validate_choice("grade", &GAME_VIEWS).is_ok());
+        assert!(validate_choice("", &GAME_VIEWS).is_err());
     }
 }

@@ -15,27 +15,27 @@ pub const DOT_Y: u32 = 24;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayState {
-    Protegido,
-    EmRisco,
-    Copiando,
-    Pausado,
+    Protected,
+    AtRisk,
+    Copying,
+    Paused,
 }
 
 pub fn tray_state(s: &AutoStatusView) -> TrayState {
     if s.paused {
-        TrayState::Pausado
+        TrayState::Paused
     } else if s.copying {
-        TrayState::Copiando
+        TrayState::Copying
     } else if s.at_risk > 0 {
-        TrayState::EmRisco
+        TrayState::AtRisk
     } else {
-        TrayState::Protegido
+        TrayState::Protected
     }
 }
 
 /// Coração pixel da logo (grade de 64, igual a `design/marca/savesgg-coracao.svg`):
 /// retângulos `(x, y, largura, altura)`.
-const CORACAO: [(u32, u32, u32, u32); 15] = [
+const HEART: [(u32, u32, u32, u32); 15] = [
     (16, 16, 6, 6),
     (22, 16, 6, 6),
     (36, 16, 6, 6),
@@ -52,7 +52,7 @@ const CORACAO: [(u32, u32, u32, u32); 15] = [
     (26, 46, 12, 6),
     (29, 52, 6, 6),
 ];
-const BRILHO: (u32, u32, u32, u32) = (16, 22, 6, 6);
+const SHINE: (u32, u32, u32, u32) = (16, 22, 6, 6);
 const CHECK: [(u32, u32, u32, u32); 5] = [
     (20, 31, 4, 5),
     (24, 34, 4, 5),
@@ -61,17 +61,17 @@ const CHECK: [(u32, u32, u32, u32); 5] = [
     (36, 22, 4, 5),
 ];
 
-fn dentro(r: &(u32, u32, u32, u32), x: u32, y: u32) -> bool {
+fn inside(r: &(u32, u32, u32, u32), x: u32, y: u32) -> bool {
     x >= r.0 && x < r.0 + r.2 && y >= r.1 && y < r.1 + r.3
 }
 
 /// Cor do coração no ponto `(x, y)` da grade de 64, se houver.
-fn cor_do_coracao(x: u32, y: u32) -> Option<[u8; 4]> {
-    if CHECK.iter().any(|r| dentro(r, x, y)) {
+fn heart_color(x: u32, y: u32) -> Option<[u8; 4]> {
+    if CHECK.iter().any(|r| inside(r, x, y)) {
         Some([0x0d, 0x11, 0x17, 0xff])
-    } else if dentro(&BRILHO, x, y) {
+    } else if inside(&SHINE, x, y) {
         Some([0xff, 0xd6, 0xdb, 0xff])
-    } else if CORACAO.iter().any(|r| dentro(r, x, y)) {
+    } else if HEART.iter().any(|r| inside(r, x, y)) {
         Some([0xff, 0x3b, 0x4f, 0xff])
     } else {
         None
@@ -82,11 +82,11 @@ fn cor_do_coracao(x: u32, y: u32) -> Option<[u8; 4]> {
 pub fn tray_icon_rgba(state: TrayState) -> (Vec<u8>, u32, u32) {
     const W: u32 = 32;
     let dot: [u8; 4] = match state {
-        TrayState::Protegido => [0x19, 0xe6, 0xa0, 0xff],
+        TrayState::Protected => [0x19, 0xe6, 0xa0, 0xff],
         // amarelo, para não sumir em cima do coração vermelho
-        TrayState::EmRisco => [0xff, 0xc2, 0x33, 0xff],
-        TrayState::Copiando => [0x4d, 0x9f, 0xff, 0xff],
-        TrayState::Pausado => [0x9a, 0xa5, 0xa0, 0xff],
+        TrayState::AtRisk => [0xff, 0xc2, 0x33, 0xff],
+        TrayState::Copying => [0x4d, 0x9f, 0xff, 0xff],
+        TrayState::Paused => [0x9a, 0xa5, 0xa0, 0xff],
     };
     let edge = [0x0b, 0x10, 0x0e, 0xff];
     let mut v = vec![0u8; (W * W * 4) as usize];
@@ -98,7 +98,7 @@ pub fn tray_icon_rgba(state: TrayState) -> (Vec<u8>, u32, u32) {
     // pixel (escala 1:2), subindo 5 para centralizar na vertical
     for y in 0..W {
         for x in 0..W {
-            if let Some(c) = cor_do_coracao(x * 2 + 1, y * 2 + 1 + 5) {
+            if let Some(c) = heart_color(x * 2 + 1, y * 2 + 1 + 5) {
                 put(x, y, c);
             }
         }
@@ -123,8 +123,8 @@ pub fn tray_tooltip(s: &AutoStatusView) -> String {
     if s.copying {
         return format!("{base}copiando saves…");
     }
-    if let Some(jogo) = s.running.first() {
-        return format!("{base}jogando {jogo} (copio quando fechar)");
+    if let Some(game) = s.running.first() {
+        return format!("{base}jogando {game} (copio quando fechar)");
     }
     match s.at_risk {
         0 => format!("{base}protegido"),
@@ -164,7 +164,7 @@ fn menu(app: &AppHandle, s: &AutoStatusView) -> tauri::Result<Menu<tauri::Wry>> 
         true,
         None::<&str>,
     )?)?;
-    let pausa = if s.paused {
+    let pause_label = if s.paused {
         "Retomar backup automático"
     } else {
         "Pausar backup automático"
@@ -172,7 +172,7 @@ fn menu(app: &AppHandle, s: &AutoStatusView) -> tauri::Result<Menu<tauri::Wry>> 
     m.append(&MenuItem::with_id(
         app,
         "pausar",
-        pausa,
+        pause_label,
         true,
         None::<&str>,
     )?)?;
@@ -180,8 +180,8 @@ fn menu(app: &AppHandle, s: &AutoStatusView) -> tauri::Result<Menu<tauri::Wry>> 
         m.append(&PredefinedMenuItem::separator(app)?)?;
         for d in &plugged {
             let id = format!("copiar:{}", d.id);
-            let texto = format!("Copiar tudo para {}", d.label);
-            m.append(&MenuItem::with_id(app, id, texto, true, None::<&str>)?)?;
+            let text = format!("Copiar tudo para {}", d.label);
+            m.append(&MenuItem::with_id(app, id, text, true, None::<&str>)?)?;
         }
     }
     m.append(&PredefinedMenuItem::separator(app)?)?;
@@ -211,12 +211,12 @@ fn on_menu(app: &AppHandle, id: &str) {
                 std::thread::spawn(move || {
                     let state = app.state::<AppState>();
                     let r = crate::commands::copy_all_blocking(&state, &dest);
-                    let erros = r.iter().filter(|x| x.status == "erro").count();
-                    let msg = if erros == 0 {
+                    let errors = r.iter().filter(|x| x.status == "erro").count();
+                    let msg = if errors == 0 {
                         "Todos os saves foram copiados.".to_string()
                     } else {
                         format!(
-                            "{erros} jogo(s) não puderam ser copiados. Abra o SavesGG para ver."
+                            "{errors} jogo(s) não puderam ser copiados. Abra o SavesGG para ver."
                         )
                     };
                     crate::notify_user(&app, "Cópia para o disco", &msg);
@@ -272,15 +272,15 @@ mod tests {
     }
 
     #[test]
-    fn icone_tem_32x32_rgba() {
-        let (v, w, h) = tray_icon_rgba(TrayState::Protegido);
+    fn icon_is_32x32_rgba() {
+        let (v, w, h) = tray_icon_rgba(TrayState::Protected);
         assert_eq!((w, h), (32, 32));
         assert_eq!(v.len(), 32 * 32 * 4);
     }
 
     #[test]
-    fn icone_desenha_o_coracao() {
-        let (v, w, _) = tray_icon_rgba(TrayState::Protegido);
+    fn icon_draws_the_heart() {
+        let (v, w, _) = tray_icon_rgba(TrayState::Protected);
         let px = |x: u32, y: u32| {
             let i = ((y * w + x) * 4) as usize;
             [v[i], v[i + 1], v[i + 2], v[i + 3]]
@@ -290,31 +290,31 @@ mod tests {
     }
 
     #[test]
-    fn estados_tem_cores_diferentes() {
+    fn states_have_different_colors() {
         let px = |s| {
             let (v, w, _) = tray_icon_rgba(s);
             let i = ((DOT_Y * w + DOT_X) * 4) as usize;
             [v[i], v[i + 1], v[i + 2], v[i + 3]]
         };
-        let todos = [
-            px(TrayState::Protegido),
-            px(TrayState::EmRisco),
-            px(TrayState::Copiando),
-            px(TrayState::Pausado),
+        let all = [
+            px(TrayState::Protected),
+            px(TrayState::AtRisk),
+            px(TrayState::Copying),
+            px(TrayState::Paused),
         ];
         for a in 0..4 {
             for b in a + 1..4 {
-                assert_ne!(todos[a], todos[b], "{a} e {b}");
+                assert_ne!(all[a], all[b], "{a} e {b}");
             }
         }
     }
 
     #[test]
-    fn estado_a_partir_do_status() {
-        assert_eq!(tray_state(&st()), TrayState::Protegido);
+    fn state_comes_from_the_status() {
+        assert_eq!(tray_state(&st()), TrayState::Protected);
         assert_eq!(
             tray_state(&AutoStatusView { at_risk: 2, ..st() }),
-            TrayState::EmRisco
+            TrayState::AtRisk
         );
         assert_eq!(
             tray_state(&AutoStatusView {
@@ -322,7 +322,7 @@ mod tests {
                 at_risk: 2,
                 ..st()
             }),
-            TrayState::Copiando
+            TrayState::Copying
         );
         assert_eq!(
             tray_state(&AutoStatusView {
@@ -330,12 +330,12 @@ mod tests {
                 copying: true,
                 ..st()
             }),
-            TrayState::Pausado
+            TrayState::Paused
         );
     }
 
     #[test]
-    fn tooltip_por_estado() {
+    fn tooltip_for_each_state() {
         assert!(
             tray_tooltip(&AutoStatusView {
                 paused: true,
@@ -353,10 +353,10 @@ mod tests {
             })
             .contains("copiando")
         );
-        let jogando = AutoStatusView {
+        let playing = AutoStatusView {
             running: vec!["Hades II".into()],
             ..st()
         };
-        assert!(tray_tooltip(&jogando).contains("Hades II"));
+        assert!(tray_tooltip(&playing).contains("Hades II"));
     }
 }

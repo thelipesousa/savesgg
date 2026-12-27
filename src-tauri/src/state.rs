@@ -47,18 +47,18 @@ pub struct AppState {
     /// Jogos sem cópia fora do PC (cor da bandeja); atualizado a cada backup.
     pub at_risk_ids: Mutex<std::collections::BTreeSet<String>>,
     /// Pastas de backup abertas na tela Restaurar (só nesta sessão; não viram destino).
-    pub pastas_abertas: Mutex<Vec<PathBuf>>,
+    pub opened_folders: Mutex<Vec<PathBuf>>,
     /// Acorda o envio das contas de nuvem.
     pub uploader: crate::cloud::Uploader,
 }
 
 /// Traz a configuração e a fila do 0.1.0 (SaveGuard) para as pastas do SavesGG.
-fn migrar_do_nome_antigo(config_path: &std::path::Path) {
+fn migrate_from_old_name(config_path: &std::path::Path) {
     use savesgg_core::legacy::{OLD_APP_FOLDER, migrate_config, migrate_queue};
-    if let Some(nova) = config_path.parent()
-        && let Some(raiz) = nova.parent()
+    if let Some(new_dir) = config_path.parent()
+        && let Some(root_dir) = new_dir.parent()
     {
-        migrate_config(&raiz.join(OLD_APP_FOLDER), nova);
+        migrate_config(&root_dir.join(OLD_APP_FOLDER), new_dir);
     }
     if let Some(local) = dirs::data_local_dir() {
         migrate_queue(&local.join(OLD_APP_FOLDER), &local.join("SavesGG"));
@@ -69,8 +69,8 @@ impl AppState {
     pub fn new(bundled: Vec<PathBuf>) -> Self {
         let config_path = Config::default_path();
         // No pendrive não há SaveGuard antigo para trazer (e não mexe no PC).
-        if !savesgg_core::pastas::Pastas::atual().portatil {
-            migrar_do_nome_antigo(&config_path);
+        if !savesgg_core::app_folders::AppFolders::current().portable {
+            migrate_from_old_name(&config_path);
         }
         let config = Config::load_or_default(&config_path);
         let manifest_cache = config_path.with_file_name("manifest.yaml");
@@ -84,13 +84,13 @@ impl AppState {
             scan_gen: AtomicU64::new(0),
             locks: DestLocks::default(),
             auto_status: Mutex::new(AutoStatusView::default()),
-            pending_base: savesgg_core::pastas::Pastas::atual()
+            pending_base: savesgg_core::app_folders::AppFolders::current()
                 .local
                 .join("pendentes"),
             plugged: Mutex::new(Vec::new()),
             drive_watcher: Mutex::new(crate::drives::DriveWatcher::default()),
             at_risk_ids: Mutex::new(std::collections::BTreeSet::new()),
-            pastas_abertas: Mutex::new(Vec::new()),
+            opened_folders: Mutex::new(Vec::new()),
             uploader: crate::cloud::Uploader::default(),
         }
     }

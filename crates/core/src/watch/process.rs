@@ -57,7 +57,7 @@ impl ProcessTracker {
     }
 
     /// Tracker novo (varredura refeita) que lembra quais jogos estavam abertos:
-    /// se um deles fechou no meio tempo, a próxima `update` gera o `JogoFechou`.
+    /// se um deles fechou no meio tempo, a próxima `update` gera o `GameClosed`.
     pub fn with_running(games: &[DetectedGame], running: BTreeSet<String>) -> Self {
         let mut t = Self::new(games);
         t.running = running;
@@ -78,12 +78,12 @@ impl ProcessTracker {
             .collect();
         let mut events: Vec<WatchEvent> = now
             .difference(&self.running)
-            .map(|id| WatchEvent::JogoAbriu(id.clone()))
+            .map(|id| WatchEvent::GameOpened(id.clone()))
             .collect();
         events.extend(
             self.running
                 .difference(&now)
-                .map(|id| WatchEvent::JogoFechou(id.clone())),
+                .map(|id| WatchEvent::GameClosed(id.clone())),
         );
         self.running = now;
         events
@@ -130,63 +130,63 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn exe_dentro_da_pasta_do_jogo() {
+    fn exe_inside_the_game_folder() {
         let mut t = ProcessTracker::new(&[game("hades", Some("D:/Jogos/Hades"), None, "C:/s")]);
         let procs = [p(1, r"D:\jogos\hades\x64\Hades.exe")];
         assert_eq!(
             t.update(&procs),
-            vec![WatchEvent::JogoAbriu("hades".into())]
+            vec![WatchEvent::GameOpened("hades".into())]
         );
         assert!(t.update(&procs).is_empty());
-        assert_eq!(t.update(&[]), vec![WatchEvent::JogoFechou("hades".into())]);
+        assert_eq!(t.update(&[]), vec![WatchEvent::GameClosed("hades".into())]);
     }
 
     #[test]
-    fn exe_hint_de_emulador() {
+    fn exe_hint_of_an_emulator() {
         let mut t =
             ProcessTracker::new(&[game("pcsx2", None, Some("E:/Emu/pcsx2-qt.exe"), "C:/s")]);
         assert!(t.update(&[p(1, "E:/Emu/outro.exe")]).is_empty());
         assert_eq!(
             t.update(&[p(2, "e:/emu/PCSX2-QT.exe")]),
-            vec![WatchEvent::JogoAbriu("pcsx2".into())]
+            vec![WatchEvent::GameOpened("pcsx2".into())]
         );
     }
 
     #[test]
-    fn prefixo_parecido_nao_casa() {
+    fn similar_prefix_does_not_match() {
         let mut t = ProcessTracker::new(&[game("hades", Some("D:/Jogos/Hades"), None, "C:/s")]);
         assert!(t.update(&[p(1, "D:/Jogos/Hades2/h.exe")]).is_empty());
     }
 
     #[test]
-    fn dois_processos_do_mesmo_jogo_um_evento() {
+    fn two_processes_of_one_game_give_one_event() {
         let mut t = ProcessTracker::new(&[game("g", Some("D:/G"), None, "C:/s")]);
-        let ambos = [p(1, "D:/G/launcher.exe"), p(2, "D:/G/bin/game.exe")];
-        assert_eq!(t.update(&ambos), vec![WatchEvent::JogoAbriu("g".into())]);
+        let both = [p(1, "D:/G/launcher.exe"), p(2, "D:/G/bin/game.exe")];
+        assert_eq!(t.update(&both), vec![WatchEvent::GameOpened("g".into())]);
         assert!(t.update(&[p(2, "D:/G/bin/game.exe")]).is_empty());
-        assert_eq!(t.update(&[]), vec![WatchEvent::JogoFechou("g".into())]);
+        assert_eq!(t.update(&[]), vec![WatchEvent::GameClosed("g".into())]);
     }
 
     #[test]
-    fn recriar_mantem_jogos_abertos() {
+    fn rebuilding_keeps_open_games() {
         // Nova varredura com o jogo aberto: o fechamento depois tem que ser notado.
         let g = game("hades", Some("D:/Jogos/Hades"), None, "C:/s");
         let mut t = ProcessTracker::new(std::slice::from_ref(&g));
         t.update(&[p(1, "D:/Jogos/Hades/h.exe")]);
         let mut t2 = ProcessTracker::with_running(&[g], t.running());
         assert!(t2.update(&[p(1, "D:/Jogos/Hades/h.exe")]).is_empty());
-        assert_eq!(t2.update(&[]), vec![WatchEvent::JogoFechou("hades".into())]);
+        assert_eq!(t2.update(&[]), vec![WatchEvent::GameClosed("hades".into())]);
     }
 
     #[test]
-    fn jogo_sem_base_nao_rastreia() {
+    fn game_without_base_is_not_tracked() {
         let mut t = ProcessTracker::new(&[game("x", None, None, "C:/s")]);
         assert!(t.update(&[p(1, "C:/s/x.exe")]).is_empty());
         assert!(t.update(&[]).is_empty());
     }
 
     #[test]
-    fn eventos_em_ordem_de_id() {
+    fn events_are_in_id_order() {
         let mut t = ProcessTracker::new(&[
             game("b", Some("D:/B"), None, "C:/b"),
             game("a", Some("D:/A"), None, "C:/a"),
@@ -195,8 +195,8 @@ pub(crate) mod tests {
         assert_eq!(
             ev,
             vec![
-                WatchEvent::JogoAbriu("a".into()),
-                WatchEvent::JogoAbriu("b".into())
+                WatchEvent::GameOpened("a".into()),
+                WatchEvent::GameOpened("b".into())
             ]
         );
     }

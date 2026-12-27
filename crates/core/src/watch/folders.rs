@@ -48,7 +48,7 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
-    fn pasta_pertence_ao_jogo() {
+    fn folder_belongs_to_the_game() {
         let games = [
             game("x", None, None, "C:/Saves/X"),
             game("y", None, None, "C:/Saves/Y"),
@@ -62,7 +62,7 @@ mod tests {
     }
 
     #[test]
-    fn watch_roots_sem_repetidos() {
+    fn watch_roots_has_no_repeats() {
         let games = [
             game("a", None, None, "C:/A"),
             game("b", None, None, "C:/A/B"),

@@ -39,11 +39,11 @@ test("atualizar chama instalar e mostra a porcentagem", async () => {
 });
 
 test("no portable abre a página de downloads em vez de instalar", async () => {
-  invoke.mockImplementation((cmd: string) => Promise.resolve(cmd === "modo_portatil" ? true : null));
+  invoke.mockImplementation((cmd: string) => Promise.resolve(cmd === "is_portable" ? true : null));
   render(AvisoAtualizacao, { atualizacao });
   const botao = await screen.findByRole("button", { name: "Baixar a versão nova" });
   await fireEvent.click(botao);
-  await waitFor(() => expect(invoke).toHaveBeenCalledWith("abrir_pagina_download"));
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("open_download_page"));
   expect(instalar).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Atualizar e reiniciar" })).toBeNull();
 });

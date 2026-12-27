@@ -11,8 +11,7 @@ use savesgg_core::scan::Source;
 
 use crate::auto::AutoStatusView;
 use crate::commands::{
-    BackupResultView, GameSnapshotsView, LoteItemView, ProgressoRestauracao, SettingsView,
-    SnapshotView,
+    BackupResultView, BatchItemView, GameSnapshotsView, RestoreProgress, SettingsView, SnapshotView,
 };
 use crate::views::GameView;
 
@@ -29,8 +28,8 @@ fn game_list() {
         total_bytes: 2,
         last_backup: None,
         save_roots: vec![],
-        grande: true,
-        confirmado: false,
+        large: true,
+        confirmed: false,
         cover_url: None,
         last_played: None,
     };
@@ -55,7 +54,7 @@ fn restore_screen() {
             created: "c".into(),
             pinned: true,
             total_bytes: 1,
-            seguranca: true,
+            safety: true,
         }],
         keep: None,
     };
@@ -68,10 +67,10 @@ fn restore_screen() {
             }]
         })
     );
-    let item = LoteItemView {
+    let item = BatchItemView {
         game_id: "hades".into(),
         game_name: "Hades".into(),
-        resultado: BatchResult::NeedsFolder { missing: 1 },
+        result: BatchResult::NeedsFolder { missing: 1 },
     };
     assert_eq!(
         to_value(item).unwrap(),
@@ -80,10 +79,10 @@ fn restore_screen() {
             "resultado": { "tipo": "precisa_de_pasta", "faltando": 1 }
         })
     );
-    let progress = ProgressoRestauracao {
-        feitos: 1,
+    let progress = RestoreProgress {
+        done: 1,
         total: 2,
-        jogo: "Hades".into(),
+        game: "Hades".into(),
     };
     assert_eq!(
         to_value(progress).unwrap(),
@@ -122,7 +121,7 @@ fn settings_and_the_config_file() {
         theme: "gamer".into(),
         game_view: "lista".into(),
         wizard_done: false,
-        portatil: true,
+        portable: true,
     };
     assert_eq!(
         to_value(settings).unwrap(),

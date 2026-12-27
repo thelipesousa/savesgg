@@ -44,19 +44,19 @@ impl DestLocks {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AutoOutcome {
-    Copiado {
+    Copied {
         game_id: String,
         destination_id: String,
     },
-    SemMudanca {
+    Unchanged {
         game_id: String,
         destination_id: String,
     },
-    Pendente {
+    Queued {
         game_id: String,
         destination_id: String,
     },
-    Erro {
+    Failed {
         game_id: String,
         message: String,
         /// Vale tentar de novo daqui a pouco (arquivo em uso, save sumindo/mudando).
@@ -96,11 +96,11 @@ fn to_pending(
         .map_err(CoreError::from)
         .and_then(|_| backup_game(g, &scan.ctx, &pr, cfg.keep_for(&g.id), now));
     match r {
-        Ok(_) => AutoOutcome::Pendente {
+        Ok(_) => AutoOutcome::Queued {
             game_id: g.id.clone(),
             destination_id: destination_id.to_string(),
         },
-        Err(e) => AutoOutcome::Erro {
+        Err(e) => AutoOutcome::Failed {
             game_id: g.id.clone(),
             message: e.to_string(),
             retry: false,
@@ -123,9 +123,9 @@ pub fn execute_due(
     for id in ids {
         let Some(g) = scan.find(id) else { continue };
         let confirmed = cfg.confirmed_games.contains(&g.id);
-        let grande = scan.result.over_limit.iter().any(|o| o.id == g.id);
+        let large = scan.result.over_limit.iter().any(|o| o.id == g.id);
         if cfg.ignored_games.contains(&g.id)
-            || ((g.source == Source::Heuristic || grande) && !confirmed)
+            || ((g.source == Source::Heuristic || large) && !confirmed)
         {
             continue;
         }
@@ -145,11 +145,11 @@ pub fn execute_due(
             let res = backup_game(g, &scan.ctx, &d.root, cfg.keep_for(&g.id), now);
             drop(_g);
             out.push(match res {
-                Ok(BackupOutcome::Created(_)) => AutoOutcome::Copiado {
+                Ok(BackupOutcome::Created(_)) => AutoOutcome::Copied {
                     game_id: g.id.clone(),
                     destination_id: d.id.clone(),
                 },
-                Ok(BackupOutcome::Unchanged) => AutoOutcome::SemMudanca {
+                Ok(BackupOutcome::Unchanged) => AutoOutcome::Unchanged {
                     game_id: g.id.clone(),
                     destination_id: d.id.clone(),
                 },
@@ -163,12 +163,12 @@ pub fn execute_due(
                 // O problema é na origem (save em uso, sumiu, mudando): tenta de novo.
                 Err(
                     e @ (CoreError::Io(_) | CoreError::FileLocked(_) | CoreError::FileChanged(_)),
-                ) => AutoOutcome::Erro {
+                ) => AutoOutcome::Failed {
                     game_id: g.id.clone(),
                     message: e.to_string(),
                     retry: true,
                 },
-                Err(e) => AutoOutcome::Erro {
+                Err(e) => AutoOutcome::Failed {
                     game_id: g.id.clone(),
                     message: e.to_string(),
                     retry: false,
@@ -229,11 +229,11 @@ pub fn clear_protected(
     dests: &[Destination],
 ) {
     for o in out {
-        if let AutoOutcome::Copiado {
+        if let AutoOutcome::Copied {
             game_id,
             destination_id,
         }
-        | AutoOutcome::SemMudanca {
+        | AutoOutcome::Unchanged {
             game_id,
             destination_id,
         } = o
@@ -354,15 +354,15 @@ pub fn backup_all_now(app: &AppHandle) {
         &state.locks,
         Utc::now(),
     );
-    let erros = out
+    let errors = out
         .iter()
-        .filter(|o| matches!(o, AutoOutcome::Erro { .. }))
+        .filter(|o| matches!(o, AutoOutcome::Failed { .. }))
         .count();
-    if erros > 0 {
+    if errors > 0 {
         crate::notify_user(
             app,
             "Backup não concluído",
-            &format!("{erros} jogo(s) não puderam ser copiados agora."),
+            &format!("{errors} jogo(s) não puderam ser copiados agora."),
         );
     }
     publish(app, |s| {
@@ -427,9 +427,9 @@ pub fn spawn(app: AppHandle) {
                 let cfg = state.config();
                 let mask = savesgg_core::destinations::drive_mask();
                 // As contas de nuvem também mudam a lista de destinos.
-                let mut pastas_e_contas = cfg.custom_folders.clone();
-                pastas_e_contas.extend(cfg.cloud_accounts.iter().map(|c| PathBuf::from(c.destination_id())));
-                let dest_cfg = (cfg.auto_destinations.clone(), pastas_e_contas);
+                let mut folders_and_accounts = cfg.custom_folders.clone();
+                folders_and_accounts.extend(cfg.cloud_accounts.iter().map(|c| PathBuf::from(c.destination_id())));
+                let dest_cfg = (cfg.auto_destinations.clone(), folders_and_accounts);
                 let cfg_changed = last_dest_cfg.as_ref() != Some(&dest_cfg);
                 if needs_dest_refresh(last_mask, mask, last_dest_refresh, now_s, cfg_changed) {
                     dests = list_destinations(&cfg);
@@ -452,7 +452,7 @@ pub fn spawn(app: AppHandle) {
                         }
                         for p in &ev.paths {
                             for id in games_for_path(p, &games) {
-                                scheduler.on_event(WatchEvent::PastaMudou(id), now_s);
+                                scheduler.on_event(WatchEvent::FolderChanged(id), now_s);
                             }
                         }
                     }
@@ -468,22 +468,22 @@ pub fn spawn(app: AppHandle) {
                             log::info!("backup automático: {o:?}");
                         }
                         state.uploader.wake();
-                        let copied = out.iter().any(|o| matches!(o, AutoOutcome::Copiado { .. }));
+                        let copied = out.iter().any(|o| matches!(o, AutoOutcome::Copied { .. }));
                         let mut err = None;
                         for o in &out {
                             match o {
-                                AutoOutcome::Copiado { game_id, .. } | AutoOutcome::SemMudanca { game_id, .. } => {
+                                AutoOutcome::Copied { game_id, .. } | AutoOutcome::Unchanged { game_id, .. } => {
                                     scheduler.succeeded(game_id);
                                 }
-                                AutoOutcome::Erro { game_id, message, retry } => {
+                                AutoOutcome::Failed { game_id, message, retry } => {
                                     // Arquivo em uso logo depois de fechar: tenta de novo em
                                     // 30 s, 2 min e 10 min; só avisa quando desistir.
                                     if !(*retry && scheduler.retry(game_id, now_s)) {
-                                        let nome = scan.find(game_id).map_or(game_id.as_str(), |g| g.name.as_str());
-                                        err = Some(format!("{nome}: {message}"));
+                                        let name = scan.find(game_id).map_or(game_id.as_str(), |g| g.name.as_str());
+                                        err = Some(format!("{name}: {message}"));
                                     }
                                 }
-                                AutoOutcome::Pendente { .. } => {}
+                                AutoOutcome::Queued { .. } => {}
                             }
                         }
                         if let Some(e) = &err {
@@ -541,12 +541,12 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    struct Fx {
+    struct Fixture {
         t: tempfile::TempDir,
         scan: ScanData,
     }
 
-    fn fx() -> Fx {
+    fn fixture() -> Fixture {
         let t = tempfile::tempdir().unwrap();
         let home = t.path().join("Users/Ana");
         let ctx = PathContext {
@@ -587,7 +587,7 @@ mod tests {
             },
             ctx,
         };
-        Fx { t, scan }
+        Fixture { t, scan }
     }
 
     fn cfg_with(ids: Vec<String>) -> Config {
@@ -597,16 +597,16 @@ mod tests {
         }
     }
 
-    fn pasta(p: &Path) -> Vec<savesgg_core::destinations::Destination> {
+    fn folder(p: &Path) -> Vec<savesgg_core::destinations::Destination> {
         build_destinations(&[], &[], &[p.to_path_buf()])
     }
 
     #[test]
-    fn execute_due_copia_para_destinos_automaticos() {
-        let f = fx();
+    fn execute_due_copies_to_automatic_destinations() {
+        let f = fixture();
         let dest = f.t.path().join("Destino");
         fs::create_dir_all(&dest).unwrap();
-        let dests = pasta(&dest);
+        let dests = folder(&dest);
         let cfg = cfg_with(vec![dests[0].id.clone()]);
         let out = execute_due(
             &["jogo".into()],
@@ -617,7 +617,7 @@ mod tests {
             &DestLocks::default(),
             Utc::now(),
         );
-        assert!(matches!(&out[..], [AutoOutcome::Copiado { .. }]), "{out:?}");
+        assert!(matches!(&out[..], [AutoOutcome::Copied { .. }]), "{out:?}");
         assert_eq!(
             savesgg_core::backup::LibraryIndex::load(&dest)
                 .unwrap()
@@ -628,10 +628,10 @@ mod tests {
     }
 
     #[test]
-    fn destino_some_vira_pendente() {
-        let f = fx();
+    fn missing_destination_goes_to_the_queue() {
+        let f = fixture();
         let dest = f.t.path().join("Pendrive");
-        let dests = pasta(&dest); // a pasta não existe: indisponível
+        let dests = folder(&dest); // a pasta não existe: indisponível
         let cfg = cfg_with(vec![dests[0].id.clone()]);
         let base = f.t.path().join("pend");
         let locks = DestLocks::default();
@@ -644,28 +644,25 @@ mod tests {
             &locks,
             Utc::now(),
         );
-        assert!(
-            matches!(&out[..], [AutoOutcome::Pendente { .. }]),
-            "{out:?}"
-        );
+        assert!(matches!(&out[..], [AutoOutcome::Queued { .. }]), "{out:?}");
         let pr = savesgg_core::pending::pending_root(&base, &dests[0].id);
         assert_eq!(pending_count(&pr), 1);
         // o destino volta
         fs::create_dir_all(&dest).unwrap();
-        let dests = pasta(&dest);
+        let dests = folder(&dest);
         assert_eq!(flush_all(&cfg, &dests, &base, &locks), 1);
         assert_eq!(pending_count(&pr), 0);
     }
 
     #[test]
-    fn automatico_pega_save_novo_e_ignora_apagado() {
-        let f = fx();
+    fn automatic_backup_sees_new_and_deleted_saves() {
+        let f = fixture();
         let save_dir = f.scan.result.games[0].save_roots[0].clone();
         fs::remove_file(save_dir.join("a.sav")).unwrap();
         fs::write(save_dir.join("b.sav"), b"novo").unwrap();
         let dest = f.t.path().join("Destino");
         fs::create_dir_all(&dest).unwrap();
-        let dests = pasta(&dest);
+        let dests = folder(&dest);
         let cfg = cfg_with(vec![dests[0].id.clone()]);
         let out = execute_due(
             &["jogo".into()],
@@ -676,7 +673,7 @@ mod tests {
             &DestLocks::default(),
             Utc::now(),
         );
-        assert!(matches!(&out[..], [AutoOutcome::Copiado { .. }]), "{out:?}");
+        assert!(matches!(&out[..], [AutoOutcome::Copied { .. }]), "{out:?}");
         let idx = savesgg_core::backup::LibraryIndex::load(&dest).unwrap();
         let stem = &idx.games["jogo"][0].stem;
         let meta = savesgg_core::backup::load_meta(&dest, "jogo", stem).unwrap();
@@ -689,13 +686,13 @@ mod tests {
     }
 
     #[test]
-    fn erro_na_origem_nao_vira_pendente() {
-        let mut f = fx();
+    fn source_error_is_not_queued() {
+        let mut f = fixture();
         f.scan.result.games[0].patterns.clear(); // sem padrões: usa a lista antiga
         fs::remove_file(&f.scan.result.games[0].files[0]).unwrap();
         let dest = f.t.path().join("Destino");
         fs::create_dir_all(&dest).unwrap();
-        let dests = pasta(&dest);
+        let dests = folder(&dest);
         let cfg = cfg_with(vec![dests[0].id.clone()]);
         let base = f.t.path().join("p");
         let out = execute_due(
@@ -708,7 +705,7 @@ mod tests {
             Utc::now(),
         );
         assert!(
-            matches!(&out[..], [AutoOutcome::Erro { retry: true, .. }]),
+            matches!(&out[..], [AutoOutcome::Failed { retry: true, .. }]),
             "{out:?}"
         );
         assert_eq!(
@@ -718,7 +715,7 @@ mod tests {
     }
 
     #[test]
-    fn destinos_so_sao_refeitos_quando_precisa() {
+    fn destinations_are_refreshed_only_when_needed() {
         assert!(needs_dest_refresh(None, 0b100, 0, 0, false), "primeira vez");
         assert!(!needs_dest_refresh(Some(0b100), 0b100, 10, 15, false));
         assert!(
@@ -736,10 +733,10 @@ mod tests {
     }
 
     #[test]
-    fn copia_fora_do_pc_tira_o_jogo_do_risco() {
+    fn copy_off_the_pc_removes_the_risk() {
         let t = tempfile::tempdir().unwrap();
-        let mut risco: std::collections::BTreeSet<String> = ["a".into(), "b".into()].into();
-        let local = pasta(t.path());
+        let mut at_risk: std::collections::BTreeSet<String> = ["a".into(), "b".into()].into();
+        let local = folder(t.path());
         let pen = build_destinations(
             &[],
             &[savesgg_core::destinations::DriveInfo {
@@ -750,28 +747,28 @@ mod tests {
             }],
             &[],
         );
-        let todos: Vec<_> = local.iter().chain(&pen).cloned().collect();
+        let all: Vec<_> = local.iter().chain(&pen).cloned().collect();
         let out = vec![
-            AutoOutcome::Copiado {
+            AutoOutcome::Copied {
                 game_id: "a".into(),
                 destination_id: local[0].id.clone(),
             },
-            AutoOutcome::Copiado {
+            AutoOutcome::Copied {
                 game_id: "b".into(),
                 destination_id: pen[0].id.clone(),
             },
         ];
-        clear_protected(&mut risco, &out, &todos);
+        clear_protected(&mut at_risk, &out, &all);
         assert_eq!(
-            risco,
+            at_risk,
             ["a".to_string()].into(),
             "pasta local não protege; pendrive sim"
         );
     }
 
     #[test]
-    fn sem_destino_automatico_nao_faz_nada() {
-        let f = fx();
+    fn no_automatic_destination_does_nothing() {
+        let f = fixture();
         let out = execute_due(
             &["jogo".into()],
             &f.scan,
@@ -785,12 +782,12 @@ mod tests {
     }
 
     #[test]
-    fn possivel_save_nao_confirmado_fica_de_fora() {
-        let mut f = fx();
+    fn unconfirmed_suggestion_is_left_out() {
+        let mut f = fixture();
         f.scan.result.games[0].source = Source::Heuristic;
         let dest = f.t.path().join("Destino");
         fs::create_dir_all(&dest).unwrap();
-        let dests = pasta(&dest);
+        let dests = folder(&dest);
         let mut cfg = cfg_with(vec![dests[0].id.clone()]);
         let out = execute_due(
             &["jogo".into()],
@@ -816,10 +813,10 @@ mod tests {
     }
 
     #[test]
-    fn trava_por_destino_serializa() {
+    fn lock_per_destination_serializes() {
         // Dois jogos com backup ao mesmo tempo no mesmo destino: sem trava, um
         // gravaria o índice por cima do outro e uma versão sumiria da lista.
-        let mut f = fx();
+        let mut f = fixture();
         let mut g2 = f.scan.result.games[0].clone();
         g2.id = "jogo2".into();
         let save2 = f.t.path().join("Saves2");
@@ -830,14 +827,14 @@ mod tests {
         f.scan.result.games.push(g2);
         let dest = f.t.path().join("Destino");
         fs::create_dir_all(&dest).unwrap();
-        let dests = pasta(&dest);
+        let dests = folder(&dest);
         let cfg = cfg_with(vec![dests[0].id.clone()]);
         let locks = std::sync::Arc::new(DestLocks::default());
         let scan = std::sync::Arc::new(f.scan);
         let base = f.t.path().join("p");
-        for rodada in 0..5i64 {
+        for round in 0..5i64 {
             for g in &scan.result.games {
-                fs::write(&g.files[0], format!("rodada {rodada}")).unwrap();
+                fs::write(&g.files[0], format!("rodada {round}")).unwrap();
             }
             let hs: Vec<_> = ["jogo", "jogo2"]
                 .into_iter()
@@ -857,7 +854,7 @@ mod tests {
                             &dests,
                             &base,
                             &locks,
-                            Utc::now() + chrono::Duration::seconds(rodada),
+                            Utc::now() + chrono::Duration::seconds(round),
                         )
                     })
                 })
@@ -880,7 +877,7 @@ mod tests {
     }
 
     #[test]
-    fn motor_segue_quando_pasta_some() {
+    fn engine_goes_on_when_a_folder_is_missing() {
         let t = tempfile::tempdir().unwrap();
         let (tx, _rx) = std::sync::mpsc::channel();
         let mut w = notify::recommended_watcher(move |r| {
@@ -888,8 +885,8 @@ mod tests {
         })
         .unwrap();
         let roots = vec![t.path().to_path_buf(), PathBuf::from("Z:/nao/existe")];
-        let erros = try_watch(&mut w, &roots);
-        assert_eq!(erros.len(), 1);
-        assert_eq!(erros[0].0, PathBuf::from("Z:/nao/existe"));
+        let errors = try_watch(&mut w, &roots);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].0, PathBuf::from("Z:/nao/existe"));
     }
 }
