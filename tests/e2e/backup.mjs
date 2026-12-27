@@ -19,7 +19,8 @@ const gameItem = `[...document.querySelectorAll('.games > li')].find(l => l.inne
 const backup = async () => {
   await a.click("Início");
   const box = `document.querySelector('input[aria-label="Selecionar ${NAME}"]')`;
-  await a.until(`!!${box}`, 40000, "jogo de teste na lista");
+  // Num portable novo, o app baixa e lê a lista de jogos (18 MB) antes da primeira varredura.
+  await a.until(`!!${box}`, 120000, "jogo de teste na lista");
   await a.js(`${box}.checked || ${box}.click()`);
   await a.click("Fazer backup dos selecionados (1)");
   await a.until("!!document.querySelector('.modal input[aria-label=\"destino\"]')", 15000, "destino na janela");
