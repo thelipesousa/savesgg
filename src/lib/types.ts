@@ -102,6 +102,8 @@ export interface AutoStatusView {
   last_backup: string | null;
   at_risk: number;
   copying: boolean;
+  /** Primeira busca de jogos em andamento (ao abrir o app). */
+  scanning?: boolean;
   last_error: string | null;
   cloud?: CloudStatus[];
 }

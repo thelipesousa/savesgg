@@ -24,6 +24,8 @@ pub struct AutoStatusView {
     pub last_backup: Option<String>,
     pub at_risk: usize,
     pub copying: bool,
+    /// Primeira busca de jogos em andamento (ao abrir o app).
+    pub scanning: bool,
     pub last_error: Option<String>,
     /// Envio de cada conta de nuvem.
     pub cloud: Vec<crate::cloud::CloudStatus>,

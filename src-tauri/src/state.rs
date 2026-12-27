@@ -20,6 +20,8 @@ pub struct AppState {
     pub manifest_cache: PathBuf,
     pub manifest_bundled: Vec<PathBuf>,
     pub last_scan: Mutex<Option<Arc<ScanData>>>,
+    /// Uma varredura por vez: a que começou antes não pode gravar por cima da mais nova.
+    pub scan_lock: Mutex<()>,
     /// Muda a cada varredura (o motor recria os vigias).
     pub scan_gen: AtomicU64,
     pub locks: DestLocks,
@@ -66,6 +68,7 @@ impl AppState {
             manifest_cache,
             manifest_bundled: bundled,
             last_scan: Mutex::new(None),
+            scan_lock: Mutex::new(()),
             scan_gen: AtomicU64::new(0),
             locks: DestLocks::default(),
             auto_status: Mutex::new(AutoStatusView::default()),

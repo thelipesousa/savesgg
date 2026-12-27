@@ -18,17 +18,6 @@
   let drive = $state<Destination | null>(null);
 
   $effect(() => {
-    api.autoStatus().then((s) => (status = s)).catch(() => {});
-    // O motor já escaneou ao abrir o app: mostra sem pedir para escanear de novo.
-    api
-      .cachedScan()
-      .then((v) => {
-        if (Array.isArray(v) && !scanned) {
-          games = v;
-          scanned = true;
-        }
-      })
-      .catch(() => {});
     api
       .getSettings()
       .then((s) => {
@@ -36,26 +25,47 @@
         theme = s?.theme ?? "gamer";
       })
       .catch(() => {});
+    let heardStatus = false;
     const stop = [
-      listen<AutoStatusView>("auto-status", (e) => (status = e.payload)),
+      listen<AutoStatusView>("auto-status", (e) => {
+        heardStatus = true;
+        // A busca pode ter terminado antes de esta tela começar a ouvir.
+        if (status?.scanning && !e.payload.scanning && !scanned) loadCachedScan();
+        status = e.payload;
+      }),
       listen<Destination>("drive-plugged", (e) => (drive = e.payload)),
       listen<string>("drive-removed", (e) => {
         if (drive?.id === e.payload) drive = null;
       }),
       // A varredura do motor ao abrir termina depois que a tela já apareceu.
-      listen<GameView[]>("scan-finished", (e) => {
-        if (!scanning && Array.isArray(e.payload)) {
-          games = e.payload;
-          scanned = true;
-        }
+      listen<GameView[]>("scan-finished", async (e) => {
+        if (scanning || !Array.isArray(e.payload)) return;
+        // Pede a lista de agora: um jogo pode ter sido descartado durante a busca.
+        const current = await api.cachedScan().catch(() => null);
+        if (scanning) return;
+        games = Array.isArray(current) ? current : e.payload;
+        scanned = true;
       }),
     ];
+    // Só pergunta o estado depois de estar ouvindo: senão o fim da busca poderia se perder
+    // no meio e a tela ficaria presa em "Procurando".
+    Promise.allSettled(stop).then(() => {
+      api
+        .autoStatus()
+        .then((s) => {
+          if (!heardStatus) status = s;
+        })
+        .catch(() => {});
+      // O motor já escaneou ao abrir o app: mostra sem pedir para escanear de novo.
+      loadCachedScan();
+    });
     return () => stop.forEach((p) => p.then((f) => f()));
   });
 
   let games = $state<GameView[]>([]);
   let scanned = $state(false);
   let scanning = $state(false);
+  const firstScan = $derived(!scanned && status?.scanning === true);
   let error = $state<string | null>(null);
   let selected = $state<string[]>([]);
   let showLarge = $state(false);
@@ -71,6 +81,18 @@
     games.map((g) => g.last_backup).filter((d): d is string => !!d).sort().at(-1) ?? null,
   );
   const totalBytes = $derived(regularGames.reduce((s, g) => s + g.total_bytes, 0));
+
+  function loadCachedScan() {
+    api
+      .cachedScan()
+      .then((v) => {
+        if (Array.isArray(v) && !scanned) {
+          games = v;
+          scanned = true;
+        }
+      })
+      .catch(() => {});
+  }
 
   async function runScan() {
     scanning = true;
@@ -162,14 +184,16 @@
     <p class="muted">
       {#if scanned}
         {regularGames.length} jogos encontrados · último backup {formatRelative(lastBackup)}
+      {:else if firstScan}
+        Procurando os saves dos seus jogos… Pode levar alguns segundos.
       {:else}
         Escaneie o PC para encontrar os saves dos seus jogos.
       {/if}
     </p>
     <AutoStatus {status} />
   </div>
-  <button type="button" class="primary-button large" onclick={runScan} disabled={scanning || copying}>
-    {scanning ? "Escaneando…" : scanned ? "Escanear de novo" : "Escanear PC"}
+  <button type="button" class="primary-button large" onclick={runScan} disabled={scanning || firstScan || copying}>
+    {scanning || firstScan ? "Escaneando…" : scanned ? "Escanear de novo" : "Escanear PC"}
   </button>
 </section>
 

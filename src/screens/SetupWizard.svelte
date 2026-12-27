@@ -1,6 +1,7 @@
 <script lang="ts">
   import CloudAccounts from "../components/CloudAccounts.svelte";
   import CloudWarning from "../components/CloudWarning.svelte";
+  import Logo from "../components/Logo.svelte";
   import { api, errorMessage } from "../lib/api";
   import { formatBytes } from "../lib/format";
   import { THEMES, applyTheme } from "../lib/theme";
@@ -119,7 +120,7 @@
 <div class="backdrop">
   <div class="wizard-window">
     <header class="top-bar">
-      <span class="brand">🛡️ Save<span class="green">Guard</span></span>
+      <span class="brand"><Logo size={22} /><span>Saves<span class="gg">GG</span></span></span>
       <button type="button" class="link" onclick={skip} disabled={busy}>Pular configuração</button>
     </header>
 
@@ -262,10 +263,13 @@
     border-bottom: 1px solid var(--border);
   }
   .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-weight: 800;
   }
-  .green {
-    color: var(--accent);
+  .gg {
+    color: var(--brand);
   }
   .link {
     background: none;
