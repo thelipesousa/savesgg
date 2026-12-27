@@ -92,6 +92,7 @@ pub fn run_scan_blocking(state: &AppState) -> Res<Vec<GameView>> {
     let opts = ScanOptions {
         extra_roots: find_emulator_roots(&drive_roots()),
         manual: cfg.manual_games.clone(),
+        confirmed: cfg.confirmed_games.clone(),
     };
     let inicio = std::time::Instant::now();
     let result = core_scan(&ctx, &manifest, &installed, &opts);

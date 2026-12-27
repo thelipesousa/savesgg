@@ -220,6 +220,49 @@ fn unknown_folder_with_a_save_is_suggested() {
     );
 }
 
+/// Programa feito com navegador embutido (Electron): estas pastas aparecem em todos.
+fn electron_app(dir: &Path) {
+    touch(&dir.join("Local Storage/leveldb/CURRENT"), 1);
+    touch(&dir.join("GPUCache/index"), 1);
+}
+
+#[test]
+fn program_with_an_embedded_browser_is_not_a_game() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    electron_app(&c.app_data.join("Programa"));
+    touch(&c.app_data.join("Programa/plugin-list/saved.json"), 3);
+    let r = scan(&c, &manifest(), &[], &ScanOptions::default());
+    assert!(r.games.is_empty(), "{:?}", r.games);
+
+    // Quem já confirmou não pode perder o backup automático sem aviso.
+    let options = ScanOptions {
+        confirmed: vec!["programa".into()],
+        ..Default::default()
+    };
+    assert_eq!(scan(&c, &manifest(), &[], &options).games.len(), 1);
+    let options = ScanOptions {
+        confirmed: vec![domain::game::repeated_id("programa", "Programa")],
+        ..Default::default()
+    };
+    assert_eq!(scan(&c, &manifest(), &[], &options).games.len(), 1);
+}
+
+#[test]
+fn game_with_an_embedded_browser_is_still_suggested() {
+    let t = tempfile::tempdir().unwrap();
+    let c = ctx(t.path());
+    electron_app(&c.app_data.join("Jogo A"));
+    touch(&c.app_data.join("Jogo A/saves/perfil/slot.json"), 3);
+    electron_app(&c.app_data.join("Jogo B"));
+    touch(&c.app_data.join("Jogo B/slot1.sav"), 3);
+    // Sem navegador embutido, o nome do arquivo continua bastando.
+    touch(&c.app_data.join("Jogo C/save.json"), 3);
+    let r = scan(&c, &manifest(), &[], &ScanOptions::default());
+    let names: Vec<_> = r.games.iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(names, ["Jogo A", "Jogo B", "Jogo C"]);
+}
+
 #[test]
 fn webview_cache_is_not_suggested() {
     let t = tempfile::tempdir().unwrap();
@@ -497,7 +540,8 @@ mod real_pc {
         eprintln!("busca de emuladores: {:?}", t.elapsed());
         let th = std::time::Instant::now();
         let n =
-            super::super::application::suggest::candidates(&super::DirCache::default(), &ctx).len();
+            super::super::application::suggest::candidates(&super::DirCache::default(), &ctx, &[])
+                .len();
         eprintln!("heurística: {n} candidatos em {:?}", th.elapsed());
         let opts = super::ScanOptions {
             extra_roots: emus.clone(),

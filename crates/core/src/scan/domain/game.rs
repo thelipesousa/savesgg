@@ -62,6 +62,8 @@ pub struct ScanOptions {
     /// Pastas de emuladores portáteis (onde o executável foi achado).
     pub extra_roots: Vec<PathBuf>,
     pub manual: Vec<ManualGame>,
+    /// Sugestões que a pessoa já confirmou: continuam valendo se a regra ficar mais rígida.
+    pub confirmed: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -112,6 +114,11 @@ fn short_hash(s: &str) -> String {
     blake3::hash(s.as_bytes()).to_hex()[..8].to_string()
 }
 
+/// Id de um jogo cujo id comum já é de outro.
+pub fn repeated_id(id: &str, name: &str) -> String {
+    format!("{id}-{}", short_hash(name))
+}
+
 /// Garante ids únicos: repetidos ganham o hash do nome original.
 pub fn dedupe_ids(games: &mut [DetectedGame]) {
     let mut count: HashMap<String, usize> = HashMap::new();
@@ -120,7 +127,7 @@ pub fn dedupe_ids(games: &mut [DetectedGame]) {
     }
     for g in games.iter_mut() {
         if count[&g.id] > 1 {
-            g.id = format!("{}-{}", g.id, short_hash(&g.name));
+            g.id = repeated_id(&g.id, &g.name);
         }
     }
 }

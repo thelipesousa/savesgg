@@ -44,16 +44,46 @@ pub fn is_ignored(name: &str) -> bool {
     IGNORED.iter().any(|i| *i == n)
 }
 
-/// `strict` = só arquivos com "save" no nome ou extensões fortes (sem `.dat`).
-pub fn looks_like_save(file: &Path, strict: bool) -> bool {
-    let name = file
-        .file_name()
-        .map(|n| n.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    let ext = file
-        .extension()
-        .map(|e| e.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    let strong = matches!(ext.as_str(), "sav" | "save" | "sl2" | "ess") || name.contains("save");
-    strong || (!strict && ext == "dat")
+/// Quanto um arquivo precisa parecer save, conforme o lugar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Evidence {
+    /// Pastas quase só de jogos (`My Games`, `Saved Games`): até `.dat` serve.
+    Any,
+    /// Pastas de programas em geral: "save" no nome do arquivo.
+    Name,
+    /// Programa com navegador embutido (Electron), que guarda todo tipo de arquivo:
+    /// extensão de save ou pasta de saves.
+    Strong,
+}
+
+/// Extensões usadas só para saves.
+const SAVE_EXTENSIONS: &[&str] = &["sav", "save", "sl2", "ess"];
+const SAVE_FOLDERS: &[&str] = &["save", "saves", "savedata", "savegame", "savegames"];
+
+fn lower(name: Option<&std::ffi::OsStr>) -> String {
+    name.map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
+}
+
+/// `file`: caminho a partir da pasta do possível jogo.
+pub fn looks_like_save(file: &Path, evidence: Evidence) -> bool {
+    let ext = lower(file.extension());
+    if SAVE_EXTENSIONS.contains(&ext.as_str()) {
+        return true;
+    }
+    let named = lower(file.file_name()).contains("save");
+    match evidence {
+        Evidence::Any => named || ext == "dat",
+        Evidence::Name => named,
+        Evidence::Strong => file
+            .ancestors()
+            .skip(1)
+            .any(|dir| SAVE_FOLDERS.contains(&lower(dir.file_name()).as_str())),
+    }
+}
+
+/// Pelas subpastas, é um programa com navegador embutido?
+pub fn has_embedded_browser(sub_dirs: &[std::path::PathBuf]) -> bool {
+    let has = |name: &str| sub_dirs.iter().any(|d| lower(d.file_name()) == name);
+    has("local storage") && (has("gpucache") || has("code cache"))
 }

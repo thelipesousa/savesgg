@@ -214,7 +214,7 @@ pub fn search(
         .iter()
         .flat_map(|g| g.save_roots.iter().map(|r| norm(r).to_lowercase()))
         .collect();
-    for cand in candidates(disk, ctx) {
+    for cand in candidates(disk, ctx, &opts.confirmed) {
         let d = norm(&cand.dir).to_lowercase();
         let overlaps = covered
             .iter()
