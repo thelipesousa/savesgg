@@ -2,6 +2,7 @@
 //! manda para os destinos automáticos (ou para a fila de pendentes).
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -16,22 +17,50 @@ use savesgg_core::destinations::{Destination, list_destinations};
 use savesgg_core::watch::{ProcessTracker, Scheduler, WatchEvent, games_for_path, watch_roots};
 
 use super::publish;
-use super::system::{background_priority, processes, try_watch};
+use super::system::{background_priority, normal_priority, processes, try_watch};
 use crate::state::AppState;
 
-/// Inicia o motor numa thread própria, em prioridade baixa.
+/// Busca os jogos e manda a lista para a tela.
+fn scan_and_publish(app: &AppHandle) {
+    match crate::commands::scan::run_scan_blocking(&app.state::<AppState>()) {
+        Ok(views) => {
+            let _ = app.emit("scan-finished", &views);
+        }
+        Err(e) => publish(app, |s| s.last_error = Some(e)),
+    }
+}
+
+/// Atualiza a lista de jogos conhecidos em segundo plano e, se veio uma nova, busca de novo.
+fn refresh_manifest(app: AppHandle) {
+    let started = std::thread::Builder::new()
+        .name("savesgg-lista".into())
+        .spawn(move || {
+            let state = app.state::<AppState>();
+            background_priority();
+            let fresh = crate::manifest_source::refresh(&state.manifest_cache);
+            normal_priority();
+            if let Some(m) = fresh {
+                *state.manifest.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(m));
+                scan_and_publish(&app);
+            }
+        });
+    if let Err(e) = started {
+        log::warn!("lista de jogos: {e}");
+    }
+}
+
+/// Inicia o motor numa thread própria. A primeira busca roda em prioridade normal, porque
+/// a pessoa está olhando a tela; o resto, em prioridade baixa.
 pub fn spawn(app: AppHandle) {
     std::thread::Builder::new()
         .name("savesgg-automatico".into())
         .spawn(move || {
-            background_priority();
             let state = app.state::<AppState>();
-            match crate::commands::scan::run_scan_blocking(&state) {
-                Ok(views) => {
-                    let _ = app.emit("scan-finished", &views);
-                }
-                Err(e) => publish(&app, |s| s.last_error = Some(e)),
-            }
+            publish(&app, |s| s.scanning = true);
+            scan_and_publish(&app);
+            publish(&app, |s| s.scanning = false);
+            background_priority();
+            refresh_manifest(app.clone());
             let (tx, rx) = std::sync::mpsc::channel();
             let mut watcher = notify::recommended_watcher(move |r| {
                 let _ = tx.send(r);

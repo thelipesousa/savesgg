@@ -32,6 +32,21 @@ pub(super) fn background_priority() {
 #[cfg(not(windows))]
 pub(super) fn background_priority() {}
 
+/// Volta à prioridade normal (depois de `background_priority`, na mesma thread).
+#[cfg(windows)]
+pub(super) fn normal_priority() {
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_END,
+    };
+    // SAFETY: só altera a prioridade da própria thread.
+    unsafe {
+        SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END);
+    }
+}
+
+#[cfg(not(windows))]
+pub(super) fn normal_priority() {}
+
 pub(super) fn processes(sys: &mut sysinfo::System) -> Vec<ProcInfo> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
     sys.refresh_processes_specifics(

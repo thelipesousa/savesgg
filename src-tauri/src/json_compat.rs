@@ -106,7 +106,7 @@ fn backup_result_and_automatic_status() {
         to_value(AutoStatusView::default()).unwrap(),
         json!({
             "paused": false, "running": [], "waiting": 0, "pending": 0, "last_backup": null,
-            "at_risk": 0, "copying": false, "last_error": null, "cloud": []
+            "at_risk": 0, "copying": false, "scanning": false, "last_error": null, "cloud": []
         })
     );
 }

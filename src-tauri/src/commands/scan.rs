@@ -59,6 +59,7 @@ fn drive_roots() -> Vec<PathBuf> {
 /// Varre o PC (bloqueante): carrega o manifesto se preciso, guarda o resultado no
 /// estado e devolve os jogos já ordenados por prioridade. Usada pelo comando e pelo motor.
 pub fn run_scan_blocking(state: &AppState) -> Res<Vec<GameView>> {
+    let _one_at_a_time = state.scan_lock.lock().unwrap_or_else(|e| e.into_inner());
     let cached = state
         .manifest
         .lock()
@@ -91,6 +92,8 @@ pub fn run_scan_blocking(state: &AppState) -> Res<Vec<GameView>> {
         result.over_limit.len(),
         started.elapsed().as_millis()
     );
+    // De novo: o usuário pode ter descartado ou confirmado um jogo durante a busca.
+    let cfg = state.config();
     let dests = list_destinations(&cfg);
     let (views, risk_ids) = make_views(
         &result,

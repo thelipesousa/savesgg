@@ -59,3 +59,35 @@ test("removing a manual game uses the list the engine rebuilt", async () => {
   expect(invoke).toHaveBeenCalledWith("remove_manual_game", { gameId: "meu-jogo" });
   expect(screen.getByText("Bravo")).toBeTruthy();
 });
+
+test("says it is searching while the engine makes the first scan", async () => {
+  invoke.mockImplementation((cmd: string) => Promise.resolve(cmd === "auto_status" ? { scanning: true } : null));
+  render(Home);
+  expect(await screen.findByText(/Procurando os saves/)).toBeTruthy();
+  const button = screen.getByRole("button", { name: "Escaneando…" }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  listeners["scan-finished"]({ payload: [game("c", "Charlie")] });
+  expect(await screen.findByText("Charlie")).toBeTruthy();
+});
+
+test("offers the scan button again when the first scan fails", async () => {
+  invoke.mockImplementation((cmd: string) => Promise.resolve(cmd === "auto_status" ? { scanning: true } : null));
+  render(Home);
+  await screen.findByText(/Procurando os saves/);
+  listeners["auto-status"]({ payload: { scanning: false, last_error: "sem lista" } });
+  const button = (await screen.findByRole("button", { name: "Escanear PC" })) as HTMLButtonElement;
+  expect(button.disabled).toBe(false);
+});
+
+test("picks up a scan that finished before the screen was listening", async () => {
+  let done = false;
+  invoke.mockImplementation((cmd: string) => {
+    if (cmd === "auto_status") return Promise.resolve({ scanning: true });
+    return Promise.resolve(cmd === "cached_scan" && done ? [game("a", "Alfa")] : null);
+  });
+  render(Home);
+  await screen.findByText(/Procurando os saves/);
+  done = true;
+  listeners["auto-status"]({ payload: { scanning: false } });
+  expect(await screen.findByText("Alfa")).toBeTruthy();
+});
