@@ -3,6 +3,8 @@ mod cloud;
 mod commands;
 mod drives;
 mod gta6;
+#[cfg(test)]
+mod json_compat;
 mod manifest_source;
 mod state;
 mod tray;
