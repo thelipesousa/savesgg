@@ -10,9 +10,9 @@ use savesgg_core::restore::BatchResult;
 use savesgg_core::scan::Source;
 
 use crate::auto::AutoStatusView;
-use crate::commands::{
-    BackupResultView, BatchItemView, GameSnapshotsView, RestoreProgress, SettingsView, SnapshotView,
-};
+use crate::commands::backup::BackupResultView;
+use crate::commands::restore::{BatchItemView, GameSnapshotsView, RestoreProgress, SnapshotView};
+use crate::commands::settings::SettingsView;
 use crate::views::GameView;
 
 #[test]

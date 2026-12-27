@@ -114,10 +114,11 @@ O projeto está migrando aos poucos para Clean Architecture, com nomes em inglê
 | Contas de nuvem | `crates/core/src/cloud` e `src-tauri/src/cloud` | sim |
 | Backup, restauração e destinos | `crates/core/src/backup` e `crates/core/src/destinations` | sim |
 | Busca de jogos | `crates/core/src/scan` | sim |
-| Comandos e bandeja | `src-tauri/src` | ainda não |
+| Backup automático e configuração | `crates/core/src/automatic`, `crates/core/src/config` e `crates/core/src/watch` | sim |
+| Comandos e bandeja | `src-tauri/src` (um arquivo por assunto em `commands`) | sim: só ligam as telas ao motor |
 | Telas | `src` | nomes ainda misturados |
 
-O que já está gravado no PC das pessoas não muda de nome (pastas `dados` e `nuvem`, `estado.json`, `biblioteca.json`, campos da configuração). Os testes `cloud_compat.rs`, `backup_compat.rs` e `scan_compat.rs`, em `crates/core/tests`, travam esses formatos.
+O que já está gravado no PC das pessoas não muda de nome (pastas `dados` e `nuvem`, `estado.json`, `biblioteca.json`, campos da configuração). Os testes `cloud_compat.rs`, `backup_compat.rs` e `scan_compat.rs`, em `crates/core/tests`, e `src-tauri/src/json_compat.rs` travam esses formatos.
 
 ## Testes no app aberto
 

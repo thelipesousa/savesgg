@@ -13,6 +13,7 @@ pub use domain::game::{
     DetectedGame, MAX_BYTES_PER_GAME, ManualGame, ScanOptions, ScanResult, Source, game_id,
     validate_game_name,
 };
+pub use domain::scan_data::ScanData;
 use infrastructure::disk::DirCache;
 pub use infrastructure::disk::find_emulator_roots;
 

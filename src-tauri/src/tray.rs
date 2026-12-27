@@ -210,7 +210,7 @@ fn on_menu(app: &AppHandle, id: &str) {
                 let (app, dest) = (app.clone(), dest.to_string());
                 std::thread::spawn(move || {
                     let state = app.state::<AppState>();
-                    let r = crate::commands::copy_all_blocking(&state, &dest);
+                    let r = crate::commands::backup::copy_all_blocking(&state, &dest);
                     let errors = r.iter().filter(|x| x.status == "erro").count();
                     let msg = if errors == 0 {
                         "Todos os saves foram copiados.".to_string()

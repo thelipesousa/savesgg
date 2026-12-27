@@ -27,7 +27,8 @@ use gta6_save::infrastructure::source::FileSource;
 use gta6_save::infrastructure::store::{ChosenFolders, FileKeyStore};
 use gta6_save::infrastructure::zip_out::write_zip;
 
-use crate::commands::{blocking, process_names};
+use crate::commands::blocking;
+use crate::commands::destinations::process_names;
 
 type Res<T> = Result<T, String>;
 

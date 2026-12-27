@@ -4,29 +4,14 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
-use crate::auto::{AutoStatusView, DestLocks};
+use crate::auto::AutoStatusView;
 
+use savesgg_core::automatic::DestLocks;
 use savesgg_core::config::Config;
 use savesgg_core::manifest::Manifest;
 use savesgg_core::paths::PathContext;
-use savesgg_core::scan::{DetectedGame, ScanResult};
+use savesgg_core::scan::ScanData;
 use savesgg_core::stores::InstalledGame;
-
-/// Resultado da última varredura.
-pub struct ScanData {
-    pub result: ScanResult,
-    pub ctx: PathContext,
-}
-
-impl ScanData {
-    pub fn find(&self, id: &str) -> Option<&DetectedGame> {
-        self.result
-            .games
-            .iter()
-            .chain(&self.result.over_limit)
-            .find(|g| g.id == id)
-    }
-}
 
 pub struct AppState {
     pub config_path: PathBuf,
