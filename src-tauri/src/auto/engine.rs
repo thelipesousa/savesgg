@@ -81,8 +81,10 @@ pub fn spawn(app: AppHandle) {
             let mut last_dest_cfg: Option<(Vec<String>, Vec<PathBuf>)> = None;
             loop {
                 let now_s = start.elapsed().as_secs();
+                // A geração vem antes: se uma busca terminar entre as duas linhas, a próxima
+                // volta ainda a vê como nova.
+                let gen_now = state.scan_gen.load(Ordering::Acquire);
                 let scan = state.last_scan.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                let gen_now = state.scan_gen.load(Ordering::Relaxed);
                 if let Some(scan) = &scan
                     && gen_now != seen_gen
                 {

@@ -72,8 +72,13 @@ pub fn run_scan_blocking(state: &AppState) -> Res<Vec<GameView>> {
                 &state.manifest_cache,
                 &state.manifest_bundled,
             )?);
-            *state.manifest.lock().unwrap_or_else(|e| e.into_inner()) = Some(m.clone());
-            m
+            // A atualização em segundo plano pode ter guardado uma lista mais nova.
+            state
+                .manifest
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get_or_insert(m)
+                .clone()
         }
     };
     let cfg = state.config();
@@ -109,7 +114,7 @@ pub fn run_scan_blocking(state: &AppState) -> Res<Vec<GameView>> {
         Some(Arc::new(ScanData { result, ctx }));
     state
         .scan_gen
-        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        .fetch_add(1, std::sync::atomic::Ordering::Release);
     state
         .auto_status
         .lock()

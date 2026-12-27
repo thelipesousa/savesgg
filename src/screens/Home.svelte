@@ -18,9 +18,6 @@
   let drive = $state<Destination | null>(null);
 
   $effect(() => {
-    api.autoStatus().then((s) => (status = s)).catch(() => {});
-    // O motor já escaneou ao abrir o app: mostra sem pedir para escanear de novo.
-    loadCachedScan();
     api
       .getSettings()
       .then((s) => {
@@ -28,8 +25,10 @@
         theme = s?.theme ?? "gamer";
       })
       .catch(() => {});
+    let heardStatus = false;
     const stop = [
       listen<AutoStatusView>("auto-status", (e) => {
+        heardStatus = true;
         // A busca pode ter terminado antes de esta tela começar a ouvir.
         if (status?.scanning && !e.payload.scanning && !scanned) loadCachedScan();
         status = e.payload;
@@ -39,13 +38,27 @@
         if (drive?.id === e.payload) drive = null;
       }),
       // A varredura do motor ao abrir termina depois que a tela já apareceu.
-      listen<GameView[]>("scan-finished", (e) => {
-        if (!scanning && Array.isArray(e.payload)) {
-          games = e.payload;
-          scanned = true;
-        }
+      listen<GameView[]>("scan-finished", async (e) => {
+        if (scanning || !Array.isArray(e.payload)) return;
+        // Pede a lista de agora: um jogo pode ter sido descartado durante a busca.
+        const current = await api.cachedScan().catch(() => null);
+        if (scanning) return;
+        games = Array.isArray(current) ? current : e.payload;
+        scanned = true;
       }),
     ];
+    // Só pergunta o estado depois de estar ouvindo: senão o fim da busca poderia se perder
+    // no meio e a tela ficaria presa em "Procurando".
+    Promise.allSettled(stop).then(() => {
+      api
+        .autoStatus()
+        .then((s) => {
+          if (!heardStatus) status = s;
+        })
+        .catch(() => {});
+      // O motor já escaneou ao abrir o app: mostra sem pedir para escanear de novo.
+      loadCachedScan();
+    });
     return () => stop.forEach((p) => p.then((f) => f()));
   });
 
