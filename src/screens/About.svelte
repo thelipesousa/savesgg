@@ -84,4 +84,7 @@
     gap: 8px;
     max-width: 640px;
   }
+  .error {
+    color: var(--danger);
+  }
 </style>

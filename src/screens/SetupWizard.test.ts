@@ -31,6 +31,12 @@ function reply(dests: unknown[] = [onedrive], wizardDone = false) {
 beforeEach(() => invoke.mockReset());
 
 describe("SetupWizard", () => {
+  test("shows the current app name", () => {
+    reply();
+    const { container } = render(SetupWizard, { onfinish: vi.fn() });
+    expect(container.querySelector("header")?.textContent).toContain("SavesGG");
+  });
+
   test("full flow", async () => {
     reply();
     const onfinish = vi.fn();
