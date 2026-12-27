@@ -3,10 +3,10 @@
 pub use chrono::{DateTime, Utc};
 use serde::Serialize;
 
-use crate::manifest::Store;
+use super::game::DetectedGame;
+use super::manifest::Store;
+use crate::destinations::{SyncProvider, SyncRoot};
 use crate::paths::norm;
-use crate::scan::DetectedGame;
-use crate::sync_folders::{SyncProvider, SyncRoot};
 
 /// Backup mais recente que o próprio app fez de um jogo.
 pub trait BackupHistory {
@@ -14,24 +14,31 @@ pub trait BackupHistory {
 }
 
 /// Dias até um backup do app deixar de contar como "recente".
-pub const DIAS_BACKUP_RECENTE: i64 = 7;
+pub const RECENT_BACKUP_DAYS: i64 = 7;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "tipo", content = "valor", rename_all = "snake_case")]
 pub enum Protection {
-    NuvemDaLoja(Store),
+    #[serde(rename = "nuvem_da_loja")]
+    StoreCloud(Store),
     /// O manifesto diz que o jogo tem nuvem, mas em outra loja (ou sem loja).
-    NuvemNaoConfirmada,
+    #[serde(rename = "nuvem_nao_confirmada")]
+    UnconfirmedCloud,
+    #[serde(rename = "pasta_sincronizada")]
     SyncedFolder(SyncProvider),
-    BackupDoApp(DateTime<Utc>),
+    #[serde(rename = "backup_do_app")]
+    AppBackup(DateTime<Utc>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Priority {
-    Alta,
-    Media,
-    Baixa,
+    #[serde(rename = "alta")]
+    High,
+    #[serde(rename = "media")]
+    Medium,
+    #[serde(rename = "baixa")]
+    Low,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -59,17 +66,17 @@ pub fn assess(
         Store::Epic => c.epic,
         Store::Gog => c.gog,
         Store::Xbox => true,
-        Store::Emulador | Store::SemLoja => false,
+        Store::Emulator | Store::NoStore => false,
     };
     let mut protections = Vec::new();
-    let mut baixa = false;
-    let mut media = false;
+    let mut low = false;
+    let mut medium = false;
     if confirmed {
-        protections.push(Protection::NuvemDaLoja(game.store));
-        baixa = true;
+        protections.push(Protection::StoreCloud(game.store));
+        low = true;
     } else if any_cloud {
-        protections.push(Protection::NuvemNaoConfirmada);
-        media = true;
+        protections.push(Protection::UnconfirmedCloud);
+        medium = true;
     }
     if !game.save_roots.is_empty()
         && let Some(sr) = sync_roots
@@ -77,22 +84,22 @@ pub fn assess(
             .find(|sr| game.save_roots.iter().all(|r| inside(r, &sr.path)))
     {
         protections.push(Protection::SyncedFolder(sr.provider));
-        baixa = true;
+        low = true;
     }
     if let Some(last) = history.last_backup(&game.id) {
-        protections.push(Protection::BackupDoApp(last));
-        if now - last <= chrono::Duration::days(DIAS_BACKUP_RECENTE) {
-            baixa = true;
+        protections.push(Protection::AppBackup(last));
+        if now - last <= chrono::Duration::days(RECENT_BACKUP_DAYS) {
+            low = true;
         } else {
-            media = true;
+            medium = true;
         }
     }
-    let priority = if baixa {
-        Priority::Baixa
-    } else if media {
-        Priority::Media
+    let priority = if low {
+        Priority::Low
+    } else if medium {
+        Priority::Medium
     } else {
-        Priority::Alta
+        Priority::High
     };
     Assessment {
         priority,
@@ -122,8 +129,8 @@ mod tests {
     use std::collections::HashMap;
     use std::path::PathBuf;
 
-    struct Hist(HashMap<String, DateTime<Utc>>);
-    impl BackupHistory for Hist {
+    struct FakeHistory(HashMap<String, DateTime<Utc>>);
+    impl BackupHistory for FakeHistory {
         fn last_backup(&self, game_id: &str) -> Option<DateTime<Utc>> {
             self.0.get(game_id).copied()
         }
@@ -142,7 +149,7 @@ mod tests {
             files: vec![PathBuf::from(root).join("a.sav")],
             total_bytes: 1,
             cloud,
-            source: Source::Manifesto,
+            source: Source::Manifest,
             exe_hint: None,
             base: None,
             root: None,
@@ -153,71 +160,76 @@ mod tests {
         }
     }
 
-    fn nada() -> Hist {
-        Hist(HashMap::new())
+    fn no_backups() -> FakeHistory {
+        FakeHistory(HashMap::new())
     }
 
     const ROOT: &str = r"C:\Users\João\Saved Games\Jogo";
 
     #[test]
-    fn sem_nada_e_alta() {
+    fn nothing_protecting_is_high() {
         let a = assess(
-            &game(Store::SemLoja, CloudFlags::default(), ROOT),
+            &game(Store::NoStore, CloudFlags::default(), ROOT),
             &[],
-            &nada(),
+            &no_backups(),
             now(),
         );
-        assert_eq!(a.priority, Priority::Alta);
+        assert_eq!(a.priority, Priority::High);
         assert!(a.protections.is_empty());
     }
 
     #[test]
-    fn steam_com_cloud_e_baixa() {
+    fn steam_with_cloud_is_low() {
         let cloud = CloudFlags {
             steam: true,
             ..Default::default()
         };
-        let a = assess(&game(Store::Steam, cloud, ROOT), &[], &nada(), now());
-        assert_eq!(a.priority, Priority::Baixa);
-        assert_eq!(a.protections, vec![Protection::NuvemDaLoja(Store::Steam)]);
+        let a = assess(&game(Store::Steam, cloud, ROOT), &[], &no_backups(), now());
+        assert_eq!(a.priority, Priority::Low);
+        assert_eq!(a.protections, vec![Protection::StoreCloud(Store::Steam)]);
     }
 
     #[test]
-    fn gog_com_flag_so_steam_e_media() {
+    fn gog_with_only_the_steam_flag_is_medium() {
         let cloud = CloudFlags {
             steam: true,
             ..Default::default()
         };
-        let a = assess(&game(Store::Gog, cloud, ROOT), &[], &nada(), now());
-        assert_eq!(a.priority, Priority::Media);
-        assert_eq!(a.protections, vec![Protection::NuvemNaoConfirmada]);
+        let a = assess(&game(Store::Gog, cloud, ROOT), &[], &no_backups(), now());
+        assert_eq!(a.priority, Priority::Medium);
+        assert_eq!(a.protections, vec![Protection::UnconfirmedCloud]);
     }
 
     #[test]
-    fn sem_loja_com_flag_e_media() {
+    fn no_store_with_a_flag_is_medium() {
         let cloud = CloudFlags {
             epic: true,
             ..Default::default()
         };
-        let a = assess(&game(Store::SemLoja, cloud, ROOT), &[], &nada(), now());
-        assert_eq!(a.priority, Priority::Media);
+        let a = assess(
+            &game(Store::NoStore, cloud, ROOT),
+            &[],
+            &no_backups(),
+            now(),
+        );
+        assert_eq!(a.priority, Priority::Medium);
     }
 
     #[test]
-    fn xbox_e_sempre_confirmado() {
+    fn xbox_is_always_confirmed() {
         let a = assess(
             &game(Store::Xbox, CloudFlags::default(), ROOT),
             &[],
-            &nada(),
+            &no_backups(),
             now(),
         );
-        assert_eq!(a.priority, Priority::Baixa);
+        assert_eq!(a.priority, Priority::Low);
     }
 
     #[test]
-    fn dentro_do_onedrive_e_baixa() {
+    fn inside_onedrive_is_low() {
         let g = game(
-            Store::SemLoja,
+            Store::NoStore,
             CloudFlags::default(),
             r"C:\Users\João\OneDrive\Documentos\My Games\X",
         );
@@ -225,8 +237,8 @@ mod tests {
             provider: SyncProvider::OneDrive,
             path: PathBuf::from(r"c:\users\joão\onedrive"),
         }];
-        let a = assess(&g, &roots, &nada(), now());
-        assert_eq!(a.priority, Priority::Baixa);
+        let a = assess(&g, &roots, &no_backups(), now());
+        assert_eq!(a.priority, Priority::Low);
         assert_eq!(
             a.protections,
             vec![Protection::SyncedFolder(SyncProvider::OneDrive)]
@@ -234,9 +246,9 @@ mod tests {
     }
 
     #[test]
-    fn prefixo_parecido_nao_conta() {
+    fn similar_prefix_does_not_count() {
         let g = game(
-            Store::SemLoja,
+            Store::NoStore,
             CloudFlags::default(),
             r"C:\Users\João\OneDrive2\X",
         );
@@ -244,47 +256,50 @@ mod tests {
             provider: SyncProvider::OneDrive,
             path: PathBuf::from(r"C:\Users\João\OneDrive"),
         }];
-        assert_eq!(assess(&g, &roots, &nada(), now()).priority, Priority::Alta);
+        assert_eq!(
+            assess(&g, &roots, &no_backups(), now()).priority,
+            Priority::High
+        );
     }
 
     #[test]
-    fn backup_8_dias_e_media() {
-        let h = Hist(HashMap::from([(
+    fn backup_8_days_old_is_medium() {
+        let h = FakeHistory(HashMap::from([(
             "jogo".to_string(),
             now() - Duration::days(8),
         )]));
         let a = assess(
-            &game(Store::SemLoja, CloudFlags::default(), ROOT),
+            &game(Store::NoStore, CloudFlags::default(), ROOT),
             &[],
             &h,
             now(),
         );
-        assert_eq!(a.priority, Priority::Media);
+        assert_eq!(a.priority, Priority::Medium);
     }
 
     #[test]
-    fn backup_6_dias_e_baixa() {
-        let h = Hist(HashMap::from([(
+    fn backup_6_days_old_is_low() {
+        let h = FakeHistory(HashMap::from([(
             "jogo".to_string(),
             now() - Duration::days(6),
         )]));
         let a = assess(
-            &game(Store::SemLoja, CloudFlags::default(), ROOT),
+            &game(Store::NoStore, CloudFlags::default(), ROOT),
             &[],
             &h,
             now(),
         );
-        assert_eq!(a.priority, Priority::Baixa);
+        assert_eq!(a.priority, Priority::Low);
         assert_eq!(
             a.protections,
-            vec![Protection::BackupDoApp(now() - Duration::days(6))]
+            vec![Protection::AppBackup(now() - Duration::days(6))]
         );
     }
 
     #[test]
-    fn ordena_alta_primeiro() {
-        let mk = |name: &str, p: Priority| {
-            let mut g = game(Store::SemLoja, CloudFlags::default(), ROOT);
+    fn high_comes_first() {
+        let make = |name: &str, p: Priority| {
+            let mut g = game(Store::NoStore, CloudFlags::default(), ROOT);
             g.name = name.into();
             (
                 g,
@@ -295,10 +310,10 @@ mod tests {
             )
         };
         let mut v = vec![
-            mk("b", Priority::Baixa),
-            mk("Zeta", Priority::Alta),
-            mk("m", Priority::Media),
-            mk("alfa", Priority::Alta),
+            make("b", Priority::Low),
+            make("Zeta", Priority::High),
+            make("m", Priority::Medium),
+            make("alfa", Priority::High),
         ];
         sort_for_display(&mut v);
         let names: Vec<_> = v.iter().map(|(g, _)| g.name.as_str()).collect();
@@ -306,23 +321,23 @@ mod tests {
     }
 
     #[test]
-    fn ordena_por_prioridade_depois_ultimo_jogado() {
-        let mk = |name: &str, horas: Option<i64>| {
-            let mut g = game(Store::SemLoja, CloudFlags::default(), ROOT);
+    fn sorts_by_priority_then_last_played() {
+        let make = |name: &str, hours: Option<i64>| {
+            let mut g = game(Store::NoStore, CloudFlags::default(), ROOT);
             g.name = name.into();
-            g.last_modified = horas.map(|h| now() - Duration::hours(h));
+            g.last_modified = hours.map(|h| now() - Duration::hours(h));
             (
                 g,
                 Assessment {
-                    priority: Priority::Alta,
+                    priority: Priority::High,
                     protections: vec![],
                 },
             )
         };
         let mut v = vec![
-            mk("antigo", Some(48)),
-            mk("sem data", None),
-            mk("recente", Some(1)),
+            make("antigo", Some(48)),
+            make("sem data", None),
+            make("recente", Some(1)),
         ];
         sort_for_display(&mut v);
         let names: Vec<_> = v.iter().map(|(g, _)| g.name.as_str()).collect();

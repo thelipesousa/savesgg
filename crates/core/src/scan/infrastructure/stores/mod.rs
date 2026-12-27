@@ -2,31 +2,18 @@
 
 use std::path::PathBuf;
 
-use crate::manifest::Store;
-
 mod epic;
 #[cfg(windows)]
 mod gog;
 mod steam;
 mod xbox;
 
+pub use crate::scan::domain::installed::InstalledGame;
 pub use epic::epic_from_dir;
 #[cfg(windows)]
 pub use gog::gog_from_registry;
 pub use steam::steam_from_dir;
 pub use xbox::xbox_from_packages;
-
-/// Um jogo instalado por alguma loja.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InstalledGame {
-    pub name: String,
-    pub store: Store,
-    pub install_dir: PathBuf,
-    pub store_game_id: Option<String>,
-    pub store_user_id: Option<String>,
-    /// Raiz da loja (pasta do Steam, onde fica `userdata`), se houver.
-    pub store_root: Option<PathBuf>,
-}
 
 /// Detecta os jogos de todas as lojas encontradas neste PC.
 pub fn detect_all() -> Vec<InstalledGame> {
@@ -52,6 +39,7 @@ pub fn detect_all() -> Vec<InstalledGame> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::manifest::Store;
     use std::fs;
     use std::path::Path;
 
@@ -89,7 +77,7 @@ mod tests {
     }
 
     #[test]
-    fn steam_le_bibliotecas() {
+    fn steam_reads_the_libraries() {
         let t = tempfile::tempdir().unwrap();
         let games = steam_from_dir(&steam_fake(t.path()));
         assert_eq!(games.len(), 1);
@@ -112,7 +100,7 @@ mod tests {
     }
 
     #[test]
-    fn epic_le_item() {
+    fn epic_reads_the_item() {
         let t = tempfile::tempdir().unwrap();
         fs::write(
             t.path().join("ABC.item"),
@@ -128,14 +116,14 @@ mod tests {
     }
 
     #[test]
-    fn pasta_inexistente_vazia() {
+    fn missing_folder_is_empty() {
         assert!(steam_from_dir(Path::new("Z:/nada")).is_empty());
         assert!(epic_from_dir(Path::new("Z:/nada")).is_empty());
         assert!(xbox_from_packages(Path::new("Z:/nada")).is_empty());
     }
 
     #[test]
-    fn xbox_wgs() {
+    fn xbox_reads_wgs() {
         let t = tempfile::tempdir().unwrap();
         let wgs = t
             .path()
@@ -152,11 +140,11 @@ mod tests {
 }
 
 #[cfg(test)]
-mod pc_real {
+mod real_pc {
     /// Mostra o que foi detectado neste PC: `cargo test -- --ignored detecta_pc_real --nocapture`.
     #[test]
     #[ignore]
-    fn detecta_pc_real() {
+    fn detects_this_pc() {
         let games = super::detect_all();
         for g in &games {
             eprintln!("{:?} | {} | {}", g.store, g.name, g.install_dir.display());

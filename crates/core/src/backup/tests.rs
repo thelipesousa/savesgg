@@ -52,7 +52,7 @@ fn fixture() -> Fixture {
         files: vec![save.join("ER0000.sl2"), save.join("ER0000.sl2.bak")],
         total_bytes: 12,
         cloud: CloudFlags::default(),
-        source: Source::Manifesto,
+        source: Source::Manifest,
         exe_hint: None,
         base: None,
         root: None,

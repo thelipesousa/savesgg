@@ -1,140 +1,7 @@
-//! Manifesto de locais de save do Ludusavi (dados da PCGamingWiki, licença MIT).
+//! Manifesto de locais de save: os dados e a leitura do YAML.
 
-use std::collections::BTreeMap;
-
-use serde::{Deserialize, Serialize};
-
-use crate::CoreError;
-
-/// De onde o jogo veio.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Store {
-    Steam,
-    Epic,
-    Gog,
-    Xbox,
-    Emulador,
-    SemLoja,
-}
-
-impl Store {
-    /// Nome usado no campo `store` do manifesto.
-    fn manifest_name(self) -> Option<&'static str> {
-        match self {
-            Store::Steam => Some("steam"),
-            Store::Epic => Some("epic"),
-            Store::Gog => Some("gog"),
-            Store::Xbox => Some("microsoft"),
-            Store::Emulador | Store::SemLoja => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct Manifest {
-    pub games: BTreeMap<String, GameEntry>,
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct GameEntry {
-    pub files: BTreeMap<String, FileRule>,
-    pub install_dir: Vec<String>,
-    pub steam_id: Option<u32>,
-    pub gog_id: Option<u64>,
-    pub cloud: CloudFlags,
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct FileRule {
-    #[serde(default)]
-    pub tags: Vec<String>,
-    #[serde(default)]
-    pub when: Vec<When>,
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct When {
-    pub os: Option<String>,
-    pub store: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CloudFlags {
-    #[serde(default)]
-    pub steam: bool,
-    #[serde(default)]
-    pub epic: bool,
-    #[serde(default)]
-    pub gog: bool,
-    #[serde(default)]
-    pub origin: bool,
-    #[serde(default)]
-    pub uplay: bool,
-}
-
-#[derive(Deserialize)]
-struct RawId<T> {
-    id: Option<T>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RawEntry {
-    #[serde(default)]
-    files: BTreeMap<String, FileRule>,
-    #[serde(default)]
-    install_dir: BTreeMap<String, serde_yaml::Value>,
-    steam: Option<RawId<u32>>,
-    gog: Option<RawId<u64>>,
-    #[serde(default)]
-    cloud: CloudFlags,
-}
-
-/// Lê o YAML do manifesto. Campos desconhecidos são ignorados.
-pub fn parse(yaml: &str) -> Result<Manifest, CoreError> {
-    let raw: BTreeMap<String, RawEntry> =
-        serde_yaml::from_str(yaml).map_err(|e| CoreError::Format(e.to_string()))?;
-    let games = raw
-        .into_iter()
-        .map(|(name, r)| {
-            let entry = GameEntry {
-                files: r.files,
-                install_dir: r.install_dir.into_keys().collect(),
-                steam_id: r.steam.and_then(|s| s.id),
-                gog_id: r.gog.and_then(|g| g.id),
-                cloud: r.cloud,
-            };
-            (name, entry)
-        })
-        .collect();
-    Ok(Manifest { games })
-}
-
-impl GameEntry {
-    /// Padrões de save (tag `save`) válidos no Windows para a loja informada.
-    /// Com `None` (loja desconhecida: jogo sem loja ou versão não oficial), aceita
-    /// as regras de qualquer loja.
-    pub fn save_paths_for(&self, store: Option<Store>) -> Vec<&str> {
-        let store_name = store.and_then(Store::manifest_name);
-        self.files
-            .iter()
-            .filter(|(_, rule)| rule.tags.iter().any(|t| t == "save"))
-            .filter(|(_, rule)| {
-                rule.when.is_empty()
-                    || rule.when.iter().any(|w| {
-                        let os_ok = w.os.as_deref().is_none_or(|o| o == "windows");
-                        let store_ok = match (w.store.as_deref(), store) {
-                            (None, _) | (_, None) => true,
-                            (Some(s), Some(_)) => Some(s) == store_name,
-                        };
-                        os_ok && store_ok
-                    })
-            })
-            .map(|(path, _)| path.as_str())
-            .collect()
-    }
-}
+pub use crate::scan::domain::manifest::*;
+pub use crate::scan::infrastructure::manifest_yaml::parse;
 
 #[cfg(test)]
 mod tests {
@@ -156,7 +23,7 @@ mod tests {
     }
 
     #[test]
-    fn filtra_linux_e_config() {
+    fn skips_linux_and_config() {
         let m = mini();
         let p = m.games["Hollow Knight"].save_paths_for(Some(Store::Steam));
         assert!(p.contains(&"<home>/AppData/LocalLow/Team Cherry/Hollow Knight/*.dat"));
@@ -165,7 +32,7 @@ mod tests {
     }
 
     #[test]
-    fn filtra_por_loja() {
+    fn filters_by_store() {
         let m = mini();
         let hk = &m.games["Hollow Knight"];
         let steam = hk.save_paths_for(Some(Store::Steam));
@@ -175,7 +42,7 @@ mod tests {
     }
 
     #[test]
-    fn sem_loja_aceita_regras_de_qualquer_loja() {
+    fn no_store_accepts_rules_of_any_store() {
         let m = mini();
         let p = m.games["Hollow Knight"].save_paths_for(None);
         assert!(p.iter().any(|x| x.contains("wgs")), "{p:?}");
@@ -183,7 +50,7 @@ mod tests {
     }
 
     #[test]
-    fn ignora_campos_desconhecidos() {
+    fn ignores_unknown_fields() {
         let y = "Jogo:\n  registry:\n    HKEY_CURRENT_USER/X: {}\n  qualquer: 1\n  files:\n    \"<base>/s.sav\":\n      tags: [save]\n";
         let m = parse(y).unwrap();
         assert_eq!(m.games["Jogo"].save_paths_for(None), vec!["<base>/s.sav"]);
@@ -192,7 +59,7 @@ mod tests {
     /// Lê o manifesto completo: `SAVESGG_MANIFEST=<arquivo> cargo test -- --ignored`.
     #[test]
     #[ignore]
-    fn parse_manifesto_real() {
+    fn parses_the_real_manifest() {
         let path = std::env::var("SAVESGG_MANIFEST").expect("defina SAVESGG_MANIFEST");
         let t = std::time::Instant::now();
         let m = parse(&std::fs::read_to_string(path).unwrap()).unwrap();
@@ -201,7 +68,7 @@ mod tests {
     }
 
     #[test]
-    fn yaml_invalido_e_erro() {
+    fn invalid_yaml_is_an_error() {
         assert!(parse("isso: [nao fecha").is_err());
     }
 }
